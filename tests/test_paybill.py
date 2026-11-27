@@ -378,10 +378,12 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(real_admin_csv.status_code, 200)
         self.assertIn(b"0712345678", real_admin_csv.data)
 
-    def test_promo_page_renders_canvas_video_generator(self):
+    def test_promo_page_renders_selectable_canvas_video_generator(self):
         response = app.test_client().get("/promo")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Generate &amp; Download 15s Promo Video", response.data)
+        self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
+        self.assertIn(b"30 Seconds \xe2\x80\x94 Full Walkthrough", response.data)
+        self.assertIn(b"45 Seconds \xe2\x80\x94 Complete Dashboard Demo", response.data)
         self.assertIn(b'<video id="promo-video-preview"', response.data)
         self.assertIn(b'<script src="/static/promo-video.js"></script>', response.data)
         config_match = re.search(
@@ -391,23 +393,28 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertIsNotNone(config_match)
         config = json.loads(config_match.group(1))
-        self.assertEqual(config["duration"], 15)
+        self.assertEqual(config["durations"], [15, 30, 45])
+        self.assertEqual(config["defaultDuration"], 15)
         self.assertEqual(config["domain"], "olkalou-fundis.elysee.co.ke")
         self.assertEqual(
             config["trades"],
             [
-                "Plumbing & Water",
+                "Plumbing",
                 "Solar & Electrical",
-                "Welding & Fabrication",
+                "Welding",
                 "Mechanics",
                 "Carpentry",
                 "Tailoring",
-                "Salon & ICT",
+                "Salon",
+                "Catering",
+                "ICT",
+                "Construction",
+                "Agribusiness",
             ],
         )
         self.assertEqual(
             config["areas"],
-            ["Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain", "Kaimbaga", "Mirangine"],
+            ["Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain"],
         )
 
 

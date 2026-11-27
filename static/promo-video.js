@@ -1,5 +1,6 @@
 (() => {
   const button = document.getElementById("generate-promo-video");
+  const durationSelect = document.getElementById("promo-video-duration");
   const canvas = document.getElementById("promo-video-canvas");
   const status = document.getElementById("promo-video-status");
   const progressWrap = document.getElementById("promo-video-progress-wrap");
@@ -8,14 +9,20 @@
   const progressLabel = document.getElementById("promo-video-progress-label");
   const preview = document.getElementById("promo-video-preview");
   const placeholder = document.getElementById("promo-video-placeholder");
+  const placeholderDuration = document.getElementById("promo-video-placeholder-duration");
   const download = document.getElementById("download-promo-video");
   const configElement = document.getElementById("promo-video-config");
-  if (!button || !canvas || !status || !progressWrap || !progressTrack || !progressBar || !progressLabel || !preview || !placeholder || !download || !configElement) return;
+  if (!button || !durationSelect || !canvas || !status || !progressWrap || !progressTrack || !progressBar || !progressLabel || !preview || !placeholder || !placeholderDuration || !download || !configElement) return;
 
   const width = 1080;
   const height = 1920;
-  const duration = 15;
-  const scenes = [3.5, 8, 11.5];
+  const sceneRanges = [
+    [0, 0.15],
+    [0.15, 0.38],
+    [0.38, 0.65],
+    [0.65, 0.85],
+    [0.85, 1],
+  ];
   const palette = {
     emerald: "#065f46",
     deepGreen: "#064b38",
@@ -33,7 +40,13 @@
 
   try {
     promoConfig = JSON.parse(configElement.textContent);
-    if (promoConfig.duration !== duration || !promoConfig.domain || !promoConfig.trades?.length || !promoConfig.areas?.length) {
+    if (
+      JSON.stringify(promoConfig.durations) !== JSON.stringify([15, 30, 45]) ||
+      !promoConfig.durations.includes(Number(durationSelect.value)) ||
+      !promoConfig.domain ||
+      promoConfig.trades?.length !== 11 ||
+      promoConfig.areas?.length !== 5
+    ) {
       throw new Error("Promo video settings are incomplete.");
     }
   } catch (error) {
@@ -132,10 +145,19 @@
     );
   }
 
-  function drawHook(context, elapsed) {
+  function drawCard(context, x, y, cardWidth, cardHeight, fill = palette.white, stroke = "#dce9df", radius = 26) {
+    roundedRect(context, x, y, cardWidth, cardHeight, radius);
+    context.fillStyle = fill;
+    context.fill();
+    context.strokeStyle = stroke;
+    context.lineWidth = 2;
+    context.stroke();
+  }
+
+  function drawHook(context, sceneProgress, elapsed) {
     drawBackground(context, elapsed, true);
     drawBrandMark(context, 260, true, 1.15);
-    const reveal = easeOut((elapsed - 0.25) / 0.65);
+    const reveal = easeOut(sceneProgress / 0.3);
     const titleY = 680 + (1 - reveal) * 65;
     drawText(context, "Need a Trusted Fundi", width / 2, titleY, "800 82px Arial, sans-serif", palette.white, { alpha: reveal, maxWidth: 970 });
     drawText(context, "in Ol Kalou?", width / 2, titleY + 122, "800 100px Arial, sans-serif", palette.gold, { alpha: reveal, maxWidth: 970 });
@@ -147,111 +169,151 @@
     context.fill();
     context.restore();
 
-    const subtitleReveal = easeOut((elapsed - 1.2) / 0.7);
-    drawText(context, "Skilled VTC Artisans Near You", width / 2, 1030, "700 43px Arial, sans-serif", "#e7f2e9", { alpha: subtitleReveal, maxWidth: 950 });
+    const subtitleReveal = easeOut((sceneProgress - 0.25) / 0.35);
+    drawText(context, "Verified VTC Artisans", width / 2, 1040, "700 44px Arial, sans-serif", "#e7f2e9", { alpha: subtitleReveal, maxWidth: 950 });
+    drawText(context, "Direct Connection", width / 2, 1105, "700 40px Arial, sans-serif", palette.gold, { alpha: subtitleReveal, maxWidth: 950 });
     drawText(context, "Local skills. Trusted connections.", width / 2, 1510, "600 30px Arial, sans-serif", "#c5dfce", { alpha: subtitleReveal, maxWidth: 900 });
   }
 
-  function drawTradeCard(context, label, index, elapsed) {
-    const reveal = easeOut((elapsed - 0.14 - index * 0.16) / 0.42);
+  function drawTradeCard(context, label, index, sceneProgress) {
+    const reveal = easeOut((sceneProgress - 0.12 - index * 0.041) / 0.24);
     if (reveal <= 0) return;
     const row = Math.floor(index / 2);
     const column = index % 2;
-    const x = row === 3 ? 315 : 70 + column * 484;
-    const y = 470 + row * 194 + (1 - reveal) * 55;
+    const x = row === 5 ? 315 : 75 + column * 482;
+    const y = 650 + row * 120 + (1 - reveal) * 35;
     const cardWidth = 450;
-    const cardHeight = 160;
+    const cardHeight = 100;
 
     context.save();
     context.globalAlpha = reveal;
-    roundedRect(context, x, y, cardWidth, cardHeight, 26);
-    context.fillStyle = palette.white;
-    context.fill();
-    context.strokeStyle = "#dce9df";
-    context.lineWidth = 2;
-    context.stroke();
-    roundedRect(context, x + 24, y + 28, 68, 68, 20);
+    drawCard(context, x, y, cardWidth, cardHeight, palette.white, "#dce9df", 22);
+    roundedRect(context, x + 20, y + 20, 60, 60, 18);
     context.fillStyle = index % 2 ? "#fff3d4" : palette.paleGreen;
     context.fill();
     context.fillStyle = index % 2 ? "#9c7118" : palette.green;
     context.font = "800 25px Arial, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText(String(index + 1).padStart(2, "0"), x + 58, y + 62);
+    context.fillText(String(index + 1).padStart(2, "0"), x + 50, y + 50);
 
-    const fontSize = fitFont(context, label, 320, 31, 25);
+    const fontSize = fitFont(context, label, 330, 29, 22);
     context.fillStyle = palette.ink;
     context.textAlign = "left";
     context.font = `800 ${fontSize}px Arial, sans-serif`;
-    context.fillText(label, x + 112, y + 74, 320);
+    context.fillText(label, x + 98, y + 52, 330);
     context.fillStyle = palette.muted;
-    context.font = "600 17px Arial, sans-serif";
-    context.fillText("LOCAL VTC TRADE", x + 112, y + 116, 300);
+    context.font = "600 15px Arial, sans-serif";
+    context.fillText("VTC-TRAINED LOCAL SERVICE", x + 98, y + 79, 330);
     context.restore();
   }
 
-  function drawTrades(context, sceneElapsed) {
-    drawBackground(context, sceneElapsed, false);
-    drawBrandMark(context, 210, false, 0.82);
-    drawText(context, "Skills you can count on", width / 2, 365, "800 55px Arial, sans-serif", palette.ink, { maxWidth: 960 });
-    drawText(context, "Trusted local trades, ready to help.", width / 2, 420, "500 28px Arial, sans-serif", palette.muted, { maxWidth: 930 });
-    promoConfig.trades.slice(0, 7).forEach((trade, index) => {
-      drawTradeCard(context, trade, index, sceneElapsed);
+  function drawBookingDashboard(context, sceneProgress, elapsed) {
+    drawBackground(context, elapsed, false);
+    drawBrandMark(context, 145, false, 0.72);
+    drawText(context, "CUSTOMER BOOKING", width / 2, 270, "800 48px Arial, sans-serif", palette.ink, { maxWidth: 960 });
+    drawText(context, "Choose a trusted local service", width / 2, 320, "500 27px Arial, sans-serif", palette.muted, { maxWidth: 930 });
+
+    drawCard(context, 45, 370, 990, 1190, palette.white, "#dce9df", 36);
+    drawText(context, "11 VTC TRADES · NO LOGIN REQUIRED", width / 2, 435, "800 29px Arial, sans-serif", palette.green, { maxWidth: 900 });
+    drawText(context, "SELECT YOUR OL KALOU WARD", 105, 520, "700 20px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
+    drawCard(context, 82, 550, 916, 75, "#f7faf6", "#dce9df", 18);
+    drawText(context, "Ol Kalou Town  ▾", 115, 588, "800 29px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
+    promoConfig.trades.forEach((trade, index) => {
+      drawTradeCard(context, trade, index, sceneProgress);
     });
-    drawText(context, "One local connection can make all the difference.", width / 2, 1430, "700 29px Arial, sans-serif", palette.green, { maxWidth: 940 });
+    const wardReveal = easeOut((sceneProgress - 0.46) / 0.3);
+    context.save();
+    context.globalAlpha = wardReveal;
+    drawCard(context, 82, 1400, 916, 105, "#fff8e6", "#ead8a8", 22);
+    drawText(context, "WARD SELECTED", 120, 1432, "700 16px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 800 });
+    drawText(context, "Ol Kalou Town · Rurii · Passenga · Gichungo · Captain", width / 2, 1473, "800 22px Arial, sans-serif", palette.ink, { maxWidth: 850 });
+    context.restore();
   }
 
-  function drawWardPill(context, area, index, elapsed) {
-    const reveal = easeOut((elapsed - 0.2 - index * 0.2) / 0.45);
-    if (reveal <= 0) return;
-    const column = index % 3;
-    const row = Math.floor(index / 3);
-    const x = (row === 2 ? 390 : 70 + column * 320) + (1 - reveal) * 35;
-    const y = 680 + row * 188;
-    const pillWidth = 300;
-    const pillHeight = 112;
+  function drawKpi(context, x, y, label, value, accent) {
+    drawCard(context, x, y, 300, 145, "#ffffff", "#dce9df", 24);
+    drawText(context, value, x + 150, y + 59, "800 47px Arial, sans-serif", accent, { maxWidth: 260 });
+    drawText(context, label, x + 150, y + 111, "700 19px Arial, sans-serif", palette.muted, { maxWidth: 260 });
+  }
+
+  function drawFundiPortal(context, sceneProgress, elapsed) {
+    drawBackground(context, elapsed, true);
+    drawBrandMark(context, 140, true, 0.72);
+    drawText(context, "FUNDI PORTAL", width / 2, 260, "800 48px Arial, sans-serif", palette.white, { maxWidth: 960 });
+    drawKpi(context, 70, 315, "OPEN LOCAL LEADS", "08", palette.green);
+    drawKpi(context, 390, 315, "TRIAL CREDITS", "02", "#b68729");
+    drawKpi(context, 710, 315, "CONTACTS UNLOCKED", "01", palette.green);
+
+    drawCard(context, 58, 495, 964, 1060, "#ffffff", "#dce9df", 36);
+    drawText(context, "NEW CUSTOMER LEAD", 105, 555, "800 25px Arial, sans-serif", palette.green, { align: "left", maxWidth: 870 });
+    drawText(context, "Plumbing · Rurii", 105, 615, "800 39px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 850 });
+    drawText(context, "Burst pipe near water tank. Needs urgent repair today.", 105, 680, "600 25px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
+    drawCard(context, 95, 735, 890, 145, "#f7faf6", "#e0e9e1", 22);
+    drawText(context, "CUSTOMER PHONE · PRIVATE UNTIL UNLOCKED", 135, 780, "700 19px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 810 });
+    drawText(context, "07XX XXX XXX", 135, 832, "800 36px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 810 });
+
+    drawCard(context, 95, 915, 890, 180, "#fff8e6", "#ead8a8", 22);
+    drawText(context, "SAFARICOM M-PESA PAYBILL", 135, 955, "800 20px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 810 });
+    drawText(context, "Paybill 522522  ·  Account 7971204", 135, 1010, "800 27px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 810 });
+    drawText(context, "Unlock with a trial credit or M-Pesa", 135, 1055, "600 20px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 810 });
+
+    const unlockReveal = easeOut((sceneProgress - 0.48) / 0.2);
     context.save();
-    context.globalAlpha = reveal;
-    roundedRect(context, x, y, pillWidth, pillHeight, 28);
-    context.fillStyle = "#ffffff";
+    context.globalAlpha = 1 - unlockReveal;
+    roundedRect(context, 170, 1130, 740, 100, 25);
+    context.fillStyle = palette.emerald;
     context.fill();
-    context.strokeStyle = "#e8d28f";
-    context.lineWidth = 2;
-    context.stroke();
-    context.beginPath();
-    context.arc(x + 42, y + pillHeight / 2, 9, 0, Math.PI * 2);
+    drawText(context, "UNLOCK CUSTOMER · KES 50", width / 2, 1180, "800 28px Arial, sans-serif", palette.white, { maxWidth: 680 });
+    context.restore();
+    context.save();
+    context.globalAlpha = unlockReveal;
+    drawCard(context, 95, 1140, 890, 290, "#eaf4ec", "#b9d8c3", 26);
+    drawText(context, "CONTACT UNLOCKED · DEMO CONTACT", 540, 1185, "800 20px Arial, sans-serif", palette.green, { maxWidth: 800 });
+    drawText(context, "0700 000 000", 540, 1245, "800 39px Arial, sans-serif", palette.ink, { maxWidth: 800 });
+    drawCard(context, 140, 1300, 365, 82, palette.green, palette.green, 18);
+    drawCard(context, 575, 1300, 365, 82, "#fff8e6", "#ead8a8", 18);
+    drawText(context, "CALL NOW", 322, 1341, "800 23px Arial, sans-serif", palette.white, { maxWidth: 300 });
+    drawText(context, "WHATSAPP", 757, 1341, "800 23px Arial, sans-serif", "#725513", { maxWidth: 300 });
+    context.restore();
+  }
+
+  function drawTradeBar(context, y, label, percent, sceneProgress) {
+    drawText(context, label, 120, y, "700 22px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 450 });
+    drawCard(context, 120, y + 20, 840, 25, "#e8eee8", "#e8eee8", 13);
+    roundedRect(context, 120, y + 20, 840 * percent * easeOut(sceneProgress), 25, 13);
     context.fillStyle = palette.green;
     context.fill();
-    const fontSize = fitFont(context, area, 225, 28, 22);
-    context.fillStyle = palette.ink;
-    context.textAlign = "left";
-    context.textBaseline = "middle";
-    context.font = `800 ${fontSize}px Arial, sans-serif`;
-    context.fillText(area, x + 66, y + pillHeight / 2, 220);
-    context.restore();
+    drawText(context, `${Math.round(percent * 100)}%`, 970, y + 12, "800 19px Arial, sans-serif", palette.green, { align: "right", maxWidth: 70 });
   }
 
-  function drawCoverage(context, sceneElapsed) {
-    drawBackground(context, sceneElapsed, true);
-    drawBrandMark(context, 190, true, 0.8);
-    drawText(context, "Ol Kalou, close to home", width / 2, 340, "800 54px Arial, sans-serif", palette.white, { maxWidth: 960 });
-    drawText(context, "Local connections across our wards", width / 2, 400, "500 27px Arial, sans-serif", "#d0e6d6", { maxWidth: 940 });
-    promoConfig.areas.slice(0, 7).forEach((area, index) => {
-      drawWardPill(context, area, index, sceneElapsed);
-    });
-    drawText(context, "Ol Kalou Town · Rurii · Passenga · Gichungo", width / 2, 1320, "600 23px Arial, sans-serif", "#e6f1e8", { maxWidth: 950 });
-    drawText(context, "Captain · Kaimbaga · Mirangine", width / 2, 1365, "600 23px Arial, sans-serif", "#e6f1e8", { maxWidth: 950 });
-
-    roundedRect(context, 130, 1460, 820, 126, 28);
-    context.fillStyle = palette.gold;
-    context.fill();
-    drawText(context, "Direct Connection", width / 2, 1505, "800 32px Arial, sans-serif", palette.deepGreen, { maxWidth: 760 });
-    drawText(context, "M-Pesa Paybill 522522", width / 2, 1550, "700 26px Arial, sans-serif", palette.deepGreen, { maxWidth: 760 });
-  }
-
-  function drawCallToAction(context, elapsed) {
+  function drawAdminDashboard(context, sceneProgress, elapsed) {
     drawBackground(context, elapsed, false);
-    const reveal = easeOut((elapsed - 0.1) / 0.6);
+    drawBrandMark(context, 145, false, 0.72);
+    drawText(context, "ADMIN ANALYTICS", width / 2, 270, "800 48px Arial, sans-serif", palette.ink, { maxWidth: 960 });
+    drawKpi(context, 70, 325, "VERIFIED VTC FUNDIS", "06", palette.green);
+    drawKpi(context, 390, 325, "ACTIVE OL KALOU LEADS", "08", "#b68729");
+    drawKpi(context, 710, 325, "VTC TRADES", "11", palette.green);
+
+    drawCard(context, 65, 510, 950, 690, palette.white, "#dce9df", 34);
+    drawText(context, "TOP REQUESTED TRADES", 115, 570, "800 31px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 850 });
+    drawTradeBar(context, 665, "Plumbing & Water", 0.28, sceneProgress);
+    drawTradeBar(context, 785, "Electrical & Solar", 0.24, sceneProgress);
+    drawTradeBar(context, 905, "Welding & Fabrication", 0.19, sceneProgress);
+    drawTradeBar(context, 1025, "Construction & Mechanics", 0.16, sceneProgress);
+
+    const badgeReveal = easeOut((sceneProgress - 0.48) / 0.3);
+    context.save();
+    context.globalAlpha = badgeReveal;
+    drawCard(context, 170, 1285, 740, 145, "#eaf4ec", "#b9d8c3", 30);
+    drawText(context, "✓  INSTALLABLE MOBILE APP (PWA)", width / 2, 1358, "800 30px Arial, sans-serif", palette.green, { maxWidth: 690 });
+    context.restore();
+    drawText(context, "A clear view of local demand, from any device.", width / 2, 1510, "600 24px Arial, sans-serif", palette.muted, { maxWidth: 900 });
+  }
+
+  function drawCallToAction(context, sceneProgress, elapsed) {
+    drawBackground(context, elapsed, false);
+    const reveal = easeOut(sceneProgress / 0.34);
     const cardY = 300 + (1 - reveal) * 60;
     context.save();
     context.globalAlpha = reveal;
@@ -280,16 +342,20 @@
     drawText(context, "OL KALOU · NYANDARUA", width / 2, 1740, "700 25px Arial, sans-serif", palette.green, { alpha: reveal, maxWidth: 850 });
   }
 
-  function drawFrame(context, elapsed) {
-    if (elapsed < scenes[0]) {
-      drawHook(context, elapsed);
-    } else if (elapsed < scenes[1]) {
-      drawTrades(context, elapsed - scenes[0]);
-    } else if (elapsed < scenes[2]) {
-      drawCoverage(context, elapsed - scenes[1]);
-    } else {
-      drawCallToAction(context, elapsed - scenes[2]);
-    }
+  function drawFrame(context, elapsed, duration) {
+    const progress = clamp(elapsed / duration);
+    const sceneIndex = sceneRanges.findIndex(([, end]) => progress < end);
+    const index = sceneIndex < 0 ? sceneRanges.length - 1 : sceneIndex;
+    const [start, end] = sceneRanges[index];
+    const sceneProgress = clamp((progress - start) / (end - start));
+    const scenes = [
+      (localProgress) => drawHook(context, localProgress, elapsed),
+      (localProgress) => drawBookingDashboard(context, localProgress, elapsed),
+      (localProgress) => drawFundiPortal(context, localProgress, elapsed),
+      (localProgress) => drawAdminDashboard(context, localProgress, elapsed),
+      (localProgress) => drawCallToAction(context, localProgress, elapsed),
+    ];
+    scenes[index](sceneProgress);
   }
 
   function updateProgress(percent) {
@@ -300,23 +366,24 @@
     progressLabel.textContent = `Rendering video... ${value}%`;
   }
 
-  function renderForDuration(context, startedAt) {
+  function renderForDuration(context, startedAt, duration) {
     return new Promise((resolve, reject) => {
-      const renderFrame = (now) => {
+      const frameInterval = 1000 / 30;
+      const renderFrame = () => {
         try {
-          const elapsed = Math.min((now - startedAt) / 1000, duration);
-          drawFrame(context, elapsed);
+          const elapsed = Math.min((performance.now() - startedAt) / 1000, duration);
+          drawFrame(context, elapsed, duration);
           updateProgress((elapsed / duration) * 100);
           if (elapsed >= duration) {
             resolve();
           } else {
-            window.requestAnimationFrame(renderFrame);
+            window.setTimeout(renderFrame, frameInterval);
           }
         } catch (error) {
           reject(error);
         }
       };
-      window.requestAnimationFrame(renderFrame);
+      renderFrame();
     });
   }
 
@@ -338,9 +405,16 @@
       return;
     }
 
+    const duration = Number(durationSelect.value);
+    if (!promoConfig.durations.includes(duration)) {
+      status.textContent = "Choose a supported video duration.";
+      return;
+    }
+
     button.disabled = true;
+    durationSelect.disabled = true;
     download.hidden = true;
-    status.textContent = "Preparing the 15-second animation...";
+    status.textContent = `Preparing the ${duration}-second animation...`;
     updateProgress(0);
     preview.pause();
     preview.removeAttribute("src");
@@ -373,11 +447,11 @@
         };
       });
 
-      drawFrame(context, 0);
+      drawFrame(context, 0, duration);
       recorder.start(250);
       status.textContent = "Rendering your vertical Ol Kalou promo...";
       const startedAt = performance.now();
-      await renderForDuration(context, startedAt);
+      await renderForDuration(context, startedAt, duration);
       if (recorder.state !== "inactive") recorder.stop();
       await stopped;
       if (recorderError) throw recorderError;
@@ -392,11 +466,11 @@
       placeholder.hidden = true;
       const extension = blobType.includes("mp4") ? "mp4" : "webm";
       download.href = videoUrl;
-      download.download = `ol-kalou-fundi-promo-15s.${extension}`;
+      download.download = `ol-kalou-fundi-promo-${duration}s.${extension}`;
       download.hidden = false;
       updateProgress(100);
       progressLabel.textContent = "Rendering video... 100%";
-      status.textContent = `Your 15-second ${extension.toUpperCase()} video is ready to preview and download.`;
+      status.textContent = `Your ${duration}-second ${extension.toUpperCase()} video is ready to preview and download.`;
     } catch (error) {
       if (recorder && recorder.state !== "inactive") recorder.stop();
       status.textContent = error.message || "Video generation failed. Please try again.";
@@ -404,8 +478,12 @@
     } finally {
       stream?.getTracks().forEach((track) => track.stop());
       button.disabled = false;
+      durationSelect.disabled = false;
     }
   }
 
   button.addEventListener("click", generateVideo);
+  durationSelect.addEventListener("change", () => {
+    placeholderDuration.textContent = `${durationSelect.value} seconds · Vertical 9:16`;
+  });
 })();

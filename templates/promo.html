@@ -56,10 +56,18 @@
 
     <section class="promo-video-card" aria-labelledby="promo-video-title">
       <div class="promo-video-copy">
-        <p class="section-kicker">A 15-SECOND VERTICAL STORY</p>
+        <p class="section-kicker">A VERTICAL STORY FOR EVERY FEED</p>
         <h2 id="promo-video-title">Make a promo video</h2>
-        <p class="muted mt-2">Create a 1080 × 1920 animated video for WhatsApp Status, TikTok, and Reels—directly in this browser.</p>
-        <button id="generate-promo-video" class="button button-primary mt-5" type="button">Generate &amp; Download 15s Promo Video</button>
+        <p class="muted mt-2">Choose a length and showcase customer booking, fundi lead unlocks, admin insights, and the installable app.</p>
+        <label class="promo-duration-control" for="promo-video-duration">
+          <span>Video duration</span>
+          <select id="promo-video-duration" name="duration">
+            <option value="15">15 Seconds — Quick Status</option>
+            <option value="30">30 Seconds — Full Walkthrough</option>
+            <option value="45">45 Seconds — Complete Dashboard Demo</option>
+          </select>
+        </label>
+        <button id="generate-promo-video" class="button button-primary mt-5" type="button">Generate &amp; Download Promo Video</button>
         <div id="promo-video-progress-wrap" class="promo-video-progress-wrap" hidden>
           <div class="promo-video-progress-track" role="progressbar" aria-label="Video render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <span id="promo-video-progress-bar"></span>
@@ -73,7 +81,7 @@
         <div id="promo-video-placeholder" class="promo-video-placeholder">
           <span class="promo-video-placeholder-mark">OK</span>
           <strong>Ol Kalou Fundi<br>&amp; Services</strong>
-          <span>15 seconds · Vertical 9:16</span>
+          <span id="promo-video-placeholder-duration">15 seconds · Vertical 9:16</span>
           <span class="promo-video-placeholder-url">{{ promo_domain }}</span>
         </div>
         <video id="promo-video-preview" class="promo-video-preview" controls playsinline preload="metadata" hidden></video>
