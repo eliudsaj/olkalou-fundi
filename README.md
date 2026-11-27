@@ -1,0 +1,72 @@
+# Ol Kalou Fundi & Services
+
+A mobile-first service marketplace connecting customers with VTC-trained fundis and local providers in Ol Kalou. Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
+
+## Local setup
+
+Python 3.10+ is recommended.
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To run with the production WSGI server locally instead, use `venv/bin/gunicorn --bind 127.0.0.1:5000 app:app`.
+
+The app creates `olkalou.db`, applies additive schema updates to existing local databases, and seeds six realistic example jobs plus the sample verified fundi on startup when records are missing. Seed records are updated by stable references and are not duplicated on restarts; existing customer data is not deleted.
+
+- Sample fundi portal: [http://127.0.0.1:5000/fundis](http://127.0.0.1:5000/fundis)
+- Fundi phone: `0700000000`
+- Fundi PIN: `1234`
+- Admin dashboard: [http://127.0.0.1:5000/admin](http://127.0.0.1:5000/admin)
+- Local admin password: `admin1234`
+
+Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The fundi and admin sign-in pages include one-click demo login buttons. The sample fundi starts with two trial credits; use the **Simulate M-Pesa Payment (Test Mode)** button for further test unlocks without charging money. The default demo admin view is read-only and masks customer numbers. New accounts receive two credits after admin verification.
+
+The customer landing page uses one responsive Unsplash WebP hero and four small WebP trade thumbnails loaded remotely; the eleven service-category icons remain inline SVG. No photos or front-end framework files are bundled in the project. The existing SQLAlchemy, Flask-WTF, and PostgreSQL driver dependencies are retained because the application uses them for database support, CSRF protection, and Render PostgreSQL deployments.
+
+## VTC service catalog
+
+Customers can choose a trade and a specific service from an 11-category catalog with inline SVG icons and category taglines:
+
+- Building & Construction Technology
+- Plumbing & Pipe Fitting
+- Electrical & Solar Installation
+- Metalwork, Welding & Fabrication
+- Carpentry & Joinery
+- Motor Vehicle & Motorcycle Mechanics
+- Fashion Design & Garment Making
+- Hairdressing & Beauty Therapy
+- Catering, Bakery & Hospitality
+- ICT, Electronics & Phone Repair
+- Agribusiness & Farm Support
+
+Fundi profiles support multiple trades, NITA/VTC credentials and institutions, and Ol Kalou service zones. Verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
+
+The admin dashboard includes provider verification and lead management, summary cards, and an indicative local trade-demand breakdown. The displayed percentages are static example analytics, not calculated from live lead volume.
+
+## IntaSend M-Pesa
+
+To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=false`, then provide real `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`, a public HTTPS `BASE_URL` (or use Render's `RENDER_EXTERNAL_URL`), a unique `SECRET_KEY` (at least 32 characters), and a unique `ADMIN_PASSWORD` (at least 12 characters). The app requests an STK Push and checks the payment status with IntaSend before revealing the customer’s number. `DEMO_MODE=true` keeps the public demo login available; demo admin sessions are read-only and customer numbers are masked. Use a private, strong `ADMIN_PASSWORD` for full admin access.
+
+Configure this callback URL in your IntaSend integration:
+
+```
+https://your-service.onrender.com/api/pay/webhook
+```
+
+Never deploy the local `.env` defaults or commit `.env` to source control. Use Render environment variables for production secrets.
+
+## Deploy to Render
+
+1. Push the project to GitHub, then choose **New → Blueprint** in Render and connect the repository.
+2. Render reads [`render.yaml`](./render.yaml), creating the `olkalou-fundi` free Python web service with the configured build/start commands and health check.
+3. The Blueprint generates unique `SECRET_KEY` and `ADMIN_PASSWORD` values instead of committing credentials to the repository. Find the generated admin password in the Render service's environment settings. The one-click demo admin login remains read-only.
+4. The Blueprint enables `DEMO_MODE` and `INTASEND_TEST_MODE` for the public demo and sets `PYTHON_VERSION=3.10.14`. Keep IntaSend credentials unset unless you intend to accept real payments.
+5. Render supplies `RENDER_EXTERNAL_URL`; the app uses it for secure cookies and payment callbacks unless you override `BASE_URL`.
+6. Free web-service storage is ephemeral, so its SQLite database can reset on restart or redeploy. For persistent customer leads, attach PostgreSQL and set `DATABASE_URL` to its connection string. The app normalizes Render-style `postgres://` URLs.
+7. Tables and any missing profile columns initialize automatically; six reference-keyed demo leads are seeded when missing without deleting existing customer data.
+
+For production, use PostgreSQL rather than an ephemeral local SQLite file. Tailwind is loaded from its CDN as requested; a compiled local stylesheet is preferable if you later remove the CDN dependency for a strict production asset pipeline.

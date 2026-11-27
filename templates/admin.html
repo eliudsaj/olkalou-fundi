@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Admin dashboard | Ol Kalou Fundi &amp; Services{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+{% if not is_admin %}
+  <div class="booking-card mx-auto max-w-md">
+    <p class="section-kicker">ADMIN ACCESS</p><h1 class="page-title text-3xl">Sign in to manage</h1>
+    <p class="muted mb-5 mt-2 text-sm">Review customer requests, VTC providers and activity across Ol Kalou.</p>
+    <form id="admin-login-form" method="post" class="space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="demo_login" value="false">
+      <label class="field-label">Admin password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="button button-primary w-full" type="submit">Open dashboard</button>
+      {% if demo_mode %}<button class="button button-light w-full" type="button" data-demo-login="admin">Quick demo admin login</button>{% endif %}
+    </form>
+    {% if demo_mode %}<p class="test-credentials mt-4">Demo admin password: <strong>admin1234</strong><br>Demo access is read-only.</p>{% endif %}
+  </div>
+{% else %}
+  <div class="flex items-end justify-between gap-4">
+    <div><p class="section-kicker">OL KALOU OPERATIONS</p><h1 class="page-title mt-1">Admin dashboard</h1></div>
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="logout"><button class="button button-light" type="submit">Log out</button></form>
+  </div>
+  {% if is_demo_admin %}<div class="notice demo-mode-banner mt-5">Read-only demo dashboard. Customer numbers are masked and management actions are disabled.</div>{% endif %}
+
+  <div class="admin-kpis mt-7">
+    <article class="stat-card trade-stat"><span>VTC trades active</span><strong>{{ stats.trades }}</strong><small>Local skill categories</small></article>
+    <article class="stat-card"><span>Registered fundis</span><strong>{{ stats.fundis }}</strong><small>Provider accounts</small></article>
+    <article class="stat-card"><span>Verified fundis</span><strong>{{ stats.verified_fundis }}</strong><small>Approved providers</small></article>
+    <article class="stat-card"><span>Total leads</span><strong>{{ stats.leads }}</strong><small>Customer requests</small></article>
+    <article class="stat-card"><span>Unlocked leads</span><strong>{{ stats.unlocks }}</strong><small>Provider connections</small></article>
+    <article class="stat-card revenue-stat"><span>Total revenue</span><strong>KES {{ "{:,}".format(stats.revenue) }}</strong><small>Excludes simulated tests</small></article>
+  </div>
+
+  <section class="analytics-card mt-7">
+    <div class="section-title-row"><div><p class="section-kicker">LOCAL DEMAND SNAPSHOT</p><h2 class="section-title">Top requested VTC trades</h2></div><span class="analytics-note">Indicative Ol Kalou mix</span></div>
+    <div class="demand-bars">
+      {% for trade, percent in top_requested_trades %}
+      <div class="demand-row">
+        <div class="demand-label"><span>{{ trade }}</span><strong>{{ percent }}%</strong></div>
+        <div class="demand-track" role="img" aria-label="{{ trade }}: {{ percent }} percent"><span style="width: {{ percent }}%"></span></div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Fundi profiles <span>{{ fundis|length }}</span></a></div>
+  <section id="leads" class="admin-section scroll-mt-5">
+    <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
+    <div class="table-wrap mt-4">
+      <table><thead><tr><th>Job &amp; location</th><th>Customer contact</th><th>Status</th><th>Unlocks</th><th>Manage</th></tr></thead>
+      <tbody>
+      {% for lead in leads %}
+        <tr>
+          <td><strong>{{ lead.category }}</strong><small>{{ lead.sub_service }} · {{ lead.area }} · {{ lead.urgency }}</small><small>{{ lead.description }}</small><small>Ref {{ lead.reference }}</small></td>
+          <td>{{ lead.customer_name }}<small>{{ mask_phone(lead.customer_phone) if is_demo_admin else lead.customer_phone }}</small></td>
+          <td><span class="status-pill status-{{ lead.status }}">{{ lead.status|title }}</span></td>
+          <td>{{ lead.unlocks|length }} / 3</td>
+          <td class="actions-cell">
+            {% if is_demo_admin %}<span class="muted">Read-only demo</span>{% else %}
+              <form method="post" action="{{ url_for('admin_lead_status', lead_id=lead.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <select name="status" aria-label="Lead status">{% for status in ["open", "closed", "completed"] %}<option value="{{ status }}" {% if lead.status == status %}selected{% endif %}>{{ status|title }}</option>{% endfor %}</select>
+                <button class="table-action" type="submit">Save</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_delete_lead', lead_id=lead.id) }}" data-confirm="Delete this lead and its payment/unlock records?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="table-action danger" type="submit">Delete</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}<tr><td colspan="5" class="empty-cell">No leads yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </section>
+
+  <section id="fundis" class="admin-section mt-10 scroll-mt-5">
+    <div class="section-title-row"><div><p class="section-kicker">VTC &amp; LOCAL PROVIDERS</p><h2 class="section-title">Fundi profiles</h2></div></div>
+    <div class="table-wrap mt-4">
+      <table><thead><tr><th>Fundi</th><th>Trades &amp; credentials</th><th>Service zones</th><th>Credits</th><th>Verification</th><th>Bonus</th></tr></thead>
+      <tbody>
+      {% for fundi in fundis %}
+        <tr>
+          <td><strong>{{ fundi.fundi_name or "Name not provided" }}</strong><small>{{ fundi.phone }} · Joined {{ fundi.created_at.strftime("%d %b %Y") }}</small></td>
+          <td>{{ fundi.trades|join(", ") or "Trades not selected" }}<small>{{ fundi.credential_label or "Credential not provided" }}</small></td>
+          <td>{{ fundi.zones|join(", ") or "Zones not selected" }}</td>
+          <td>{{ fundi.credits }}</td>
+          <td>
+            {% if is_demo_admin %}<span class="muted">Read-only demo</span>{% else %}
+              <form method="post" action="{{ url_for('admin_verify_fundi', fundi_id=fundi.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="verified" value="{{ 'false' if fundi.verified else 'true' }}">
+                <button class="table-action {{ 'danger' if fundi.verified else '' }}" type="submit">{{ "Remove verification" if fundi.verified else "Verify provider" }}</button>
+              </form>
+            {% endif %}
+          </td>
+          <td>{% if is_demo_admin %}<span class="muted">Read-only demo</span>{% else %}<form class="inline-form" method="post" action="{{ url_for('admin_add_credits', fundi_id=fundi.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="number" name="credits" min="1" max="100" value="1" aria-label="Number of bonus credits">
+            <button class="table-action" type="submit">Add</button>
+          </form>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="empty-cell">No fundis registered yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </section>
+{% endif %}
+</section>
+{% endblock %}

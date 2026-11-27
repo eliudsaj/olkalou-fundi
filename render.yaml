@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: olkalou-fundi
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    healthCheckPath: /
+    envVars:
+      - key: DEMO_MODE
+        value: "True"
+      - key: INTASEND_TEST_MODE
+        value: "True"
+      - key: PYTHON_VERSION
+        value: "3.10.14"
+      - key: DEV_MODE
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        generateValue: true

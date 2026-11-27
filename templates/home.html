@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Find a trusted local fundi | Ol Kalou Fundi &amp; Services{% endblock %}
+{% block content %}
+<section class="market-hero">
+  <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+    <div class="market-hero-layout">
+      <div class="market-hero-copy">
+        <div class="eyebrow"><span class="live-dot"></span> OL KALOU'S LOCAL SERVICE MARKETPLACE</div>
+        <h1>Need a Trusted Fundi or Rider in Ol Kalou? <span>Get Connected in Minutes.</span></h1>
+        <p class="hero-copy">Connect with VTC-trained fundis and trusted service providers across Ol Kalou. Tell us what you need and we’ll help you find the right trade.</p>
+        <div class="trust-row"><span><b>✓</b> Local VTC trades</span><span><b>✓</b> No signup needed</span><span><b>✓</b> Customer number stays private</span></div>
+        <a class="button button-primary hero-cta" href="#booking-form">Find a local service <span aria-hidden="true">→</span></a>
+      </div>
+      <figure class="market-hero-photo">
+        <img
+          src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp"
+          alt="Tradesperson working at a construction site"
+          width="900"
+          height="700"
+          fetchpriority="high"
+          decoding="async">
+        <figcaption><span class="hero-photo-mark">OK</span><span><strong>Skilled hands, close to home</strong><small>Ol Kalou · Nyandarua</small></span></figcaption>
+      </figure>
+    </div>
+    <div class="featured-trades" aria-label="Featured local services">
+      <article class="featured-trade">
+        <img src="https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=400&amp;q=70&amp;fm=webp" alt="Plumbing fittings and tools" width="400" height="260" loading="lazy" decoding="async">
+        <span>Plumbing</span>
+      </article>
+      <article class="featured-trade">
+        <img src="https://images.unsplash.com/photo-1509391366360-2e959784a276?w=400&amp;q=70&amp;fm=webp" alt="Solar panels installed in a field" width="400" height="260" loading="lazy" decoding="async">
+        <span>Solar &amp; electrical</span>
+      </article>
+      <article class="featured-trade">
+        <img src="https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?w=400&amp;q=70&amp;fm=webp" alt="Metal fabrication and welding work" width="400" height="260" loading="lazy" decoding="async">
+        <span>Welding &amp; fabrication</span>
+      </article>
+      <article class="featured-trade">
+        <img src="https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=400&amp;q=70&amp;fm=webp" alt="Vehicle engine maintenance" width="400" height="260" loading="lazy" decoding="async">
+        <span>Vehicle mechanics</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 pb-14 sm:px-6">
+  <form method="post" action="{{ url_for('book') }}" class="booking-card marketplace-form" id="booking-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-heading">
+      <div><p class="section-kicker">01 — CHOOSE YOUR TRADE</p><h2>What do you need help with?</h2></div>
+      <span class="form-note">11 local skill areas</span>
+    </div>
+    <input type="hidden" name="category" id="selected-category" value="">
+    <div class="category-grid" id="category-grid" role="group" aria-label="Choose a service category">
+      {% for category in category_catalog %}
+      <button
+        class="category-card"
+        type="button"
+        data-category="{{ category.name }}"
+        data-subservices="{{ category.sub_services|join('|') }}"
+        aria-pressed="false">
+        <span class="category-card-top">
+          <span class="category-icon">{{ category.icon|safe }}</span>
+          <span class="category-count">{{ category.sub_services|length }} services</span>
+        </span>
+        <span class="category-name">{{ category.name }}</span>
+        <span class="category-tagline">{{ category.tagline }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <p id="category-error" class="form-validation-error hidden" role="alert">Choose a trade to see the services available.</p>
+
+    <div class="booking-details">
+      <div class="form-heading compact">
+        <div><p class="section-kicker">02 — TELL US A LITTLE MORE</p><h2>Where and what’s the job?</h2></div>
+        <span class="form-note">Your number stays private until a fundi unlocks the job.</span>
+      </div>
+      <div class="details-grid">
+        <label class="field-label">Specific service
+          <select name="sub_service" id="sub-service" required disabled>
+            <option value="">Choose a trade first</option>
+          </select>
+        </label>
+        <label class="field-label">Ol Kalou area / ward
+          <select name="area" required>
+            <option value="">Choose your area</option>
+            {% for area in areas %}<option>{{ area }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="field-label">When do you need help?
+          <select name="urgency" required>
+            <option value="">Choose timing</option>
+            {% for urgency in urgencies %}<option>{{ urgency }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="field-label">Your name
+          <input name="name" autocomplete="name" maxlength="80" placeholder="e.g. Wanjiku" required>
+        </label>
+        <label class="field-label">Phone number
+          <input name="phone" type="tel" inputmode="numeric" autocomplete="tel" pattern="(07|01)[0-9]{8}" maxlength="10" placeholder="07XX XXX XXX" title="Enter a 10-digit Kenyan number starting with 07 or 01" required>
+        </label>
+        <label class="field-label job-description">Describe the job
+          <textarea name="description" rows="3" minlength="10" maxlength="1200" placeholder="What needs fixing, building, making or moving?" required></textarea>
+        </label>
+      </div>
+      <div class="booking-submit-row">
+        <p class="privacy-note">We only share your number with a fundi who unlocks your request.</p>
+        <button class="button button-primary submit-booking" type="submit">Request a local fundi <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </form>
+</section>
+<section class="mx-auto grid max-w-6xl gap-4 px-4 pb-12 sm:px-6 md:grid-cols-3">
+  <div class="feature-card"><span class="feature-icon">01</span><h3>Choose the right skill</h3><p>Browse local trades and describe the exact service you need.</p></div>
+  <div class="feature-card"><span class="feature-icon">02</span><h3>Local fundis review it</h3><p>Providers in your area can see the job and decide if they’re a good fit.</p></div>
+  <div class="feature-card"><span class="feature-icon">03</span><h3>Get connected directly</h3><p>When a fundi unlocks your job, they can call or WhatsApp you.</p></div>
+</section>
+{% endblock %}

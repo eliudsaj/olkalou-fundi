@@ -1,0 +1,1041 @@
+import json
+import logging
+import os
+import re
+import uuid
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from functools import wraps
+
+import requests
+from dotenv import load_dotenv
+from flask import (
+    Flask,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect, generate_csrf
+from sqlalchemy import event, func, inspect
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
+
+load_dotenv()
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger(__name__)
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-prod")
+database_url = os.getenv("DATABASE_URL", "sqlite:///olkalou.db")
+if database_url.startswith("sqlite:///") and not database_url.startswith("sqlite:////"):
+    database_path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), database_url.removeprefix("sqlite:///")
+    )
+    database_url = f"sqlite:///{database_path}"
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url
+if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgres://"):
+    app.config["SQLALCHEMY_DATABASE_URI"] = app.config["SQLALCHEMY_DATABASE_URI"].replace(
+        "postgres://", "postgresql://", 1
+    )
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+app.config["DEV_MODE"] = os.getenv("DEV_MODE", "false").strip().lower() == "true"
+app.config["DEMO_MODE"] = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
+app.config["INTASEND_TEST_MODE"] = (
+    os.getenv(
+        "INTASEND_TEST_MODE", "true" if app.config["DEMO_MODE"] else "false"
+    ).strip().lower()
+    == "true"
+)
+app.config["ADMIN_PASSWORD"] = os.getenv("ADMIN_PASSWORD", "admin1234")
+app.config["INTASEND_PUBLISHABLE_KEY"] = os.getenv("INTASEND_PUBLISHABLE_KEY", "")
+app.config["INTASEND_SECRET_KEY"] = os.getenv("INTASEND_SECRET_KEY", "")
+app.config["BASE_URL"] = os.getenv(
+    "BASE_URL", os.getenv("RENDER_EXTERNAL_URL", "http://127.0.0.1:5000")
+).rstrip("/")
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = app.config["BASE_URL"].startswith("https://")
+app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
+
+if not app.config["DEV_MODE"]:
+    if len(app.config["SECRET_KEY"]) < 32 or app.config["SECRET_KEY"].startswith(
+        ("dev-", "replace-with-")
+    ):
+        raise RuntimeError("Set a unique SECRET_KEY of at least 32 characters before production.")
+    if len(app.config["ADMIN_PASSWORD"]) < 12 or app.config["ADMIN_PASSWORD"].startswith(
+        ("admin1234", "replace-with-")
+    ):
+        raise RuntimeError("Set a unique ADMIN_PASSWORD of at least 12 characters before production.")
+
+db = SQLAlchemy(app)
+csrf = CSRFProtect(app)
+
+CATEGORY_CATALOG = [
+    {
+        "name": "Building & Construction Technology",
+        "tagline": "Build it strong. Finish it right.",
+        "sub_services": ["Masonry & Stone Work", "Plastering & Tiling", "Concrete Works", "House Renovations", "Fencing"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 22 24 8l17 14v18H7zM18 40V27h12v13M7 22h34M14 17h1m17 0h1"/></svg>',
+    },
+    {
+        "name": "Plumbing & Pipe Fitting",
+        "tagline": "Leaks, tanks, pumps — sorted.",
+        "sub_services": ["Pipe Repairs & Leaks", "Water Tank & Gutter Installation", "Borehole/Pump Piping", "Bathroom/Toilet Fittings", "Drainage"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5s-13 15-13 25a13 13 0 0 0 26 0C37 20 24 5 24 5Z"/><path d="M18 31a7 7 0 0 0 7 6"/></svg>',
+    },
+    {
+        "name": "Electrical & Solar Installation",
+        "tagline": "Power and light, safely installed.",
+        "sub_services": ["Domestic House Wiring", "Meter Box & Fault Troubleshooting", "Solar Panel & Inverter Setup", "Security Lights"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m27 5-17 23h12l-1 15 17-24H26l1-14Z"/></svg>',
+    },
+    {
+        "name": "Metalwork, Welding & Fabrication",
+        "tagline": "Made to measure. Made to last.",
+        "sub_services": ["Metallic Gates & Doors", "Window Grilles", "Water Tank Stands", "Greenhouse Frames", "General Welding"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m30 7 11 11-7 7-11-11 7-7ZM8 40l18-18M10 8l7 2 3 7-5 5-7-3-2-7 4-4ZM27 26l7 7-8 8-7-7 8-8Z"/></svg>',
+    },
+    {
+        "name": "Carpentry & Joinery",
+        "tagline": "Thoughtful woodwork for your home.",
+        "sub_services": ["Roofing Trusses", "Wooden Doors & Frames", "Wardrobes & Kitchen Cabinets", "Custom Furniture Repair"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 7h30v34H9zM15 7v34M15 13h24M15 34h24M32 23h1"/></svg>',
+    },
+    {
+        "name": "Motor Vehicle & Motorcycle Mechanics",
+        "tagline": "Keep your wheels moving.",
+        "sub_services": ["Car Engine & Brake Servicing", "Auto Electrical & Battery", "Boda Boda / Motorcycle Repair", "Panel Beating & Spray Painting"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m7 29 4-12h25l5 12v9h-5v-5H12v5H7zM11 27h27M15 17l3-6h13l4 6M14 29h1m18 0h1"/></svg>',
+    },
+    {
+        "name": "Fashion Design & Garment Making",
+        "tagline": "Custom fits for every occasion.",
+        "sub_services": ["Custom Tailoring & Suits", "School Uniforms", "Kitenge/Event Wear", "Clothes Alterations & Zip Repair"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 8a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm28 22a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM14 17l20 14M13 18l-5 22m26-10 6-7"/></svg>',
+    },
+    {
+        "name": "Hairdressing & Beauty Therapy",
+        "tagline": "Feel fresh. Look your best.",
+        "sub_services": ["Salon Braiding & Weaving", "Barber / Kinyozi Services", "Bridal/Event Makeup", "Manicure & Pedicure"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 27 17l11-7-7 11 12 3-12 3 7 11-11-7-3 12-3-12-11 7 7-11-12-3 12-3-7-11 11 7z"/></svg>',
+    },
+    {
+        "name": "Catering, Bakery & Hospitality",
+        "tagline": "Good food. Beautiful gatherings.",
+        "sub_services": ["Event Catering & Cooking", "Custom Cakes & Pastries", "Tent & Chair Setup"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 23h32v18H8zM8 23a8 8 0 0 1 16 0 8 8 0 0 1 16 0M24 9v5m-8-7 2 5m14-5-2 5M15 31h1m8 0h1m8 0h1"/></svg>',
+    },
+    {
+        "name": "ICT, Electronics & Phone Repair",
+        "tagline": "Devices fixed. Connections restored.",
+        "sub_services": ["Smartphone Screen & Charging Port Repair", "TV/Radio/Appliance Repair", "Computer Maintenance & Software", "Wi-Fi/CCTV Setup"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="5" width="22" height="38" rx="4"/><path d="M20 10h8m-7 27h6"/></svg>',
+    },
+    {
+        "name": "Agribusiness & Farm Support",
+        "tagline": "Practical solutions for local farms.",
+        "sub_services": ["Greenhouse & Drip Irrigation Setup", "Zero-Grazing Unit Construction", "Tractor/Farm Machinery Repair"],
+        "icon": '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M39 7C21 7 10 15 10 29a12 12 0 0 0 12 12C36 41 41 25 39 7Z"/><path d="M9 42c7-12 15-19 27-27M19 30l-1-9m8 2 8-1"/></svg>',
+    },
+]
+CATEGORIES = [category["name"] for category in CATEGORY_CATALOG]
+CATEGORY_BY_NAME = {category["name"]: category for category in CATEGORY_CATALOG}
+SERVICE_ZONES = [
+    "Ol Kalou Town",
+    "Rurii",
+    "Passenga",
+    "Gichungo",
+    "Captain",
+    "Kaimbaga",
+    "Mirangine",
+]
+AREAS = SERVICE_ZONES + ["Kwa Haraka", "Kasuku", "Boiman", "Silibwet", "Other"]
+URGENCIES = ["Emergency (Within 2 Hours)", "Today", "Within 24 Hours", "Flexible"]
+PHONE_RE = re.compile(r"^(?:07|01)\d{8}$")
+LEAD_PRICE_KES = 100
+MAX_UNLOCKS_PER_LEAD = 3
+TOP_REQUESTED_TRADES = [
+    ("Plumbing & Water", 28),
+    ("Electrical & Solar", 24),
+    ("Welding & Fabrication", 19),
+    ("Construction", 16),
+    ("Mechanics & Tailoring", 13),
+]
+
+
+@event.listens_for(Engine, "connect")
+def enable_sqlite_foreign_keys(connection, _record):
+    if connection.__class__.__module__ == "sqlite3":
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+class Lead(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    reference = db.Column(db.String(16), unique=True, nullable=False, index=True)
+    category = db.Column(db.String(80), nullable=False)
+    sub_service = db.Column(db.String(120), nullable=False, default="")
+    area = db.Column(db.String(40), nullable=False)
+    urgency = db.Column(db.String(40), nullable=False)
+    description = db.Column(db.String(1200), nullable=False)
+    customer_name = db.Column(db.String(80), nullable=False)
+    customer_phone = db.Column(db.String(10), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="open", index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    unlocks = db.relationship("Unlock", cascade="all, delete-orphan", backref="lead")
+    payments = db.relationship("Payment", cascade="all, delete-orphan", backref="lead")
+
+
+class Fundi(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    phone = db.Column(db.String(10), unique=True, nullable=False, index=True)
+    fundi_name = db.Column(db.String(80), nullable=False, default="")
+    trade_categories = db.Column(db.Text, nullable=False, default="[]")
+    certification = db.Column(db.String(120), nullable=False, default="")
+    institution = db.Column(db.String(120), nullable=False, default="")
+    service_zones = db.Column(db.Text, nullable=False, default="[]")
+    pin_hash = db.Column(db.String(255), nullable=False)
+    verified = db.Column(db.Boolean, nullable=False, default=False)
+    credits = db.Column(db.Integer, nullable=False, default=0)
+    trial_credit_granted = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    unlocks = db.relationship("Unlock", cascade="all, delete-orphan", backref="fundi")
+    payments = db.relationship("Payment", cascade="all, delete-orphan", backref="fundi")
+
+    @property
+    def trades(self):
+        return parse_json_list(self.trade_categories, CATEGORIES, "trade_categories")
+
+    @trades.setter
+    def trades(self, values):
+        self.trade_categories = json.dumps([value for value in values if value in CATEGORIES])
+
+    @property
+    def zones(self):
+        return parse_json_list(self.service_zones, SERVICE_ZONES, "service_zones")
+
+    @zones.setter
+    def zones(self, values):
+        self.service_zones = json.dumps([value for value in values if value in SERVICE_ZONES])
+
+    @property
+    def credential_label(self):
+        return " · ".join(value for value in (self.certification, self.institution) if value)
+
+
+class Unlock(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    fundi_id = db.Column(db.Integer, db.ForeignKey("fundi.id", ondelete="CASCADE"), nullable=False)
+    lead_id = db.Column(db.Integer, db.ForeignKey("lead.id", ondelete="CASCADE"), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint("fundi_id", "lead_id", name="uq_fundi_lead_unlock"),)
+
+
+class Payment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    reference = db.Column(db.String(36), unique=True, nullable=False, index=True)
+    provider_invoice_id = db.Column(db.String(100), nullable=True, index=True)
+    fundi_id = db.Column(db.Integer, db.ForeignKey("fundi.id", ondelete="CASCADE"), nullable=False)
+    lead_id = db.Column(db.Integer, db.ForeignKey("lead.id", ondelete="CASCADE"), nullable=False)
+    amount = db.Column(db.Integer, nullable=False, default=LEAD_PRICE_KES)
+    status = db.Column(db.String(16), nullable=False, default="pending", index=True)
+    simulated = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    completed_at = db.Column(db.DateTime, nullable=True)
+
+
+@app.context_processor
+def inject_template_values():
+    return {
+        "dev_mode": app.config["DEV_MODE"],
+        "demo_mode": app.config["DEMO_MODE"],
+        "intasend_test_mode": app.config["INTASEND_TEST_MODE"],
+        "mask_phone": mask_phone,
+        "csrf_token": generate_csrf,
+    }
+
+
+def valid_kenyan_phone(phone):
+    return bool(PHONE_RE.fullmatch(phone or ""))
+
+
+def mask_phone(phone):
+    return f"{phone[:4]} *** {phone[-3:]}"
+
+
+def normalize_phone(phone):
+    return f"254{phone[1:]}"
+
+
+def parse_json_list(value, allowed_values, field_name):
+    try:
+        decoded = json.loads(value or "[]")
+    except (TypeError, json.JSONDecodeError):
+        logger.error("Invalid JSON stored in fundi.%s", field_name)
+        return []
+    if not isinstance(decoded, list):
+        logger.error("Expected a JSON list in fundi.%s", field_name)
+        return []
+    return [item for item in decoded if isinstance(item, str) and item in allowed_values]
+
+
+def matching_lead_count(fundi):
+    query = Lead.query.filter_by(status="open")
+    if fundi.trades:
+        query = query.filter(Lead.category.in_(fundi.trades))
+    if fundi.zones:
+        query = query.filter(Lead.area.in_(fundi.zones))
+    return query.count()
+
+
+def validate_fundi_profile(name, trades, certification, institution, zones):
+    return (
+        bool(name)
+        and len(name) <= 80
+        and bool(trades)
+        and all(trade in CATEGORIES for trade in trades)
+        and (bool(certification) or bool(institution))
+        and len(certification) <= 120
+        and len(institution) <= 120
+        and bool(zones)
+        and all(zone in SERVICE_ZONES for zone in zones)
+    )
+
+
+def fundi_login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("fundi_id"):
+            if request.path.startswith("/api/"):
+                return jsonify(error="Please log in to your fundi account."), 401
+            return redirect(url_for("fundis"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def admin_login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("is_admin"):
+            return redirect(url_for("admin"))
+        if session.get("is_demo_admin"):
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def get_signed_in_fundi():
+    fundi_id = session.get("fundi_id")
+    if not fundi_id:
+        return None
+    fundi = db.session.get(Fundi, fundi_id)
+    if fundi is None:
+        session.pop("fundi_id", None)
+    return fundi
+
+
+def unlock_lead(fundi, lead, payment=None):
+    existing = Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first()
+    if existing:
+        return True, "This customer is already unlocked."
+    if lead.status != "open":
+        return False, "This job is no longer open."
+    unlocked_count = Unlock.query.filter_by(lead_id=lead.id).count()
+    if unlocked_count >= MAX_UNLOCKS_PER_LEAD:
+        return False, "All three fundi spots for this job have been taken."
+    db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
+    if payment:
+        payment.status = "completed"
+        payment.completed_at = datetime.utcnow()
+    return True, "Customer number unlocked."
+
+
+@app.get("/")
+def home():
+    return render_template(
+        "home.html", category_catalog=CATEGORY_CATALOG, areas=AREAS, urgencies=URGENCIES
+    )
+
+
+@app.post("/book")
+def book():
+    category = request.form.get("category", "").strip()
+    sub_service = request.form.get("sub_service", "").strip()
+    area = request.form.get("area", "").strip()
+    urgency = request.form.get("urgency", "").strip()
+    description = request.form.get("description", "").strip()
+    name = request.form.get("name", "").strip()
+    phone = request.form.get("phone", "").strip()
+
+    if (
+        category not in CATEGORY_BY_NAME
+        or sub_service not in CATEGORY_BY_NAME[category]["sub_services"]
+        or area not in AREAS
+        or urgency not in URGENCIES
+    ):
+        flash("Choose a trade, specific service, area, and urgency from the options provided.", "error")
+        return redirect(url_for("home"))
+    if not name or len(name) > 80 or len(description) < 10 or len(description) > 1200:
+        flash("Add your name and a job description between 10 and 1,200 characters.", "error")
+        return redirect(url_for("home"))
+    if not valid_kenyan_phone(phone):
+        flash("Enter a valid Kenyan mobile number, for example 0712 345 678.", "error")
+        return redirect(url_for("home"))
+
+    lead = Lead(
+        reference=uuid.uuid4().hex[:8].upper(),
+        category=category,
+        sub_service=sub_service,
+        area=area,
+        urgency=urgency,
+        description=description,
+        customer_name=name,
+        customer_phone=phone,
+    )
+    db.session.add(lead)
+    db.session.commit()
+    return redirect(url_for("confirmation", reference=lead.reference))
+
+
+@app.get("/confirmation/<reference>")
+def confirmation(reference):
+    lead = Lead.query.filter_by(reference=reference.upper()).first_or_404()
+    return render_template("confirmation.html", lead=lead)
+
+
+@app.route("/fundis", methods=["GET", "POST"])
+def fundis():
+    if request.method == "POST":
+        action = request.form.get("action")
+        phone = request.form.get("phone", "").strip()
+        pin = request.form.get("pin", "").strip()
+
+        if not valid_kenyan_phone(phone) or not re.fullmatch(r"\d{4}", pin):
+            flash("Use a valid 07/01 Kenyan number and a four-digit PIN.", "error")
+            return redirect(url_for("fundis"))
+
+        if action == "register":
+            name = request.form.get("fundi_name", "").strip()
+            trades = request.form.getlist("trade_categories")
+            certification = request.form.get("certification", "").strip()
+            institution = request.form.get("institution", "").strip()
+            zones = request.form.getlist("service_zones")
+            if not validate_fundi_profile(name, trades, certification, institution, zones):
+                flash(
+                    "Add your name, at least one trade and service zone, and a VTC/NITA credential or institution.",
+                    "error",
+                )
+                return redirect(url_for("fundis"))
+            fundi = Fundi(
+                phone=phone,
+                fundi_name=name,
+                certification=certification,
+                institution=institution,
+                pin_hash=generate_password_hash(pin),
+            )
+            fundi.trades = trades
+            fundi.zones = zones
+            db.session.add(fundi)
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                flash("That phone number already has an account. Please log in.", "error")
+                return redirect(url_for("fundis"))
+            session.clear()
+            session["fundi_id"] = fundi.id
+            flash("Account created. Admin verification is required before unlocking leads.", "success")
+            return redirect(url_for("fundis"))
+
+        if action == "login":
+            fundi = Fundi.query.filter_by(phone=phone).first()
+            if not fundi or not check_password_hash(fundi.pin_hash, pin):
+                flash("Phone number or PIN is incorrect.", "error")
+                return redirect(url_for("fundis"))
+            session.clear()
+            session["fundi_id"] = fundi.id
+            return redirect(url_for("fundis"))
+
+        flash("Choose login or registration to continue.", "error")
+        return redirect(url_for("fundis"))
+
+    fundi = get_signed_in_fundi()
+    share_message = ""
+    profile_url = ""
+    matching_leads = 0
+    unlocked_contacts = 0
+    if fundi:
+        trades = ", ".join(fundi.trades) or "local"
+        credentials = fundi.credential_label or "Ol Kalou service provider"
+        profile_url = (
+            f"{request.host_url.rstrip('/')}"
+            f"{url_for('public_fundi_profile', fundi_id=fundi.id)}"
+        )
+        share_message = (
+            f"Habari! Need a trusted & VTC-trained {trades} fundi in Ol Kalou "
+            "(Town, Rurii, Passenga, Gichungo & Captain)? "
+            f"I am {fundi.fundi_name or 'your local fundi'} ({credentials}). "
+            "Quality work, fair rates, and fast response. Book me directly on Ol Kalou "
+            f"Fundi & Services here: {profile_url}"
+        )
+        matching_leads = matching_lead_count(fundi)
+        unlocked_contacts = Unlock.query.filter_by(fundi_id=fundi.id).count()
+    return render_template(
+        "fundis.html",
+        fundi=fundi,
+        category_catalog=CATEGORY_CATALOG,
+        service_zones=SERVICE_ZONES,
+        areas=AREAS,
+        matching_leads=matching_leads,
+        unlocked_contacts=unlocked_contacts,
+        share_message=share_message,
+        profile_url=profile_url,
+        demo_mode=app.config["DEMO_MODE"],
+        intasend_test_mode=app.config["INTASEND_TEST_MODE"],
+    )
+
+
+@app.post("/fundis/profile")
+@fundi_login_required
+def update_fundi_profile():
+    fundi = get_signed_in_fundi()
+    if not fundi:
+        abort(401)
+    name = request.form.get("fundi_name", "").strip()
+    trades = request.form.getlist("trade_categories")
+    certification = request.form.get("certification", "").strip()
+    institution = request.form.get("institution", "").strip()
+    zones = request.form.getlist("service_zones")
+    if not validate_fundi_profile(name, trades, certification, institution, zones):
+        flash("Complete your name, trade, credential or institution, and service zones.", "error")
+        return redirect(url_for("fundis"))
+    fundi.fundi_name = name
+    fundi.trades = trades
+    fundi.certification = certification
+    fundi.institution = institution
+    fundi.zones = zones
+    db.session.commit()
+    flash("Your public fundi profile has been updated.", "success")
+    return redirect(url_for("fundis"))
+
+
+@app.get("/fundi/<int:fundi_id>")
+def public_fundi_profile(fundi_id):
+    fundi = db.session.get(Fundi, fundi_id)
+    if not fundi:
+        abort(404)
+    return render_template("profile.html", fundi=fundi)
+
+
+@app.post("/fundis/logout")
+def fundi_logout():
+    session.pop("fundi_id", None)
+    flash("You have been logged out.", "success")
+    return redirect(url_for("fundis"))
+
+
+@app.get("/api/leads")
+@fundi_login_required
+def api_leads():
+    fundi = get_signed_in_fundi()
+    if not fundi:
+        return jsonify(error="Please log in again."), 401
+    query = Lead.query.filter_by(status="open")
+    category = request.args.get("category", "")
+    area = request.args.get("area", "")
+    if category in CATEGORIES:
+        query = query.filter_by(category=category)
+    if area in AREAS:
+        query = query.filter_by(area=area)
+
+    leads = query.order_by(Lead.created_at.desc()).all()
+    payload = []
+    for lead in leads:
+        unlocked = Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first()
+        used_spots = Unlock.query.filter_by(lead_id=lead.id).count()
+        item = {
+            "id": lead.id,
+            "reference": lead.reference,
+            "category": lead.category,
+            "sub_service": lead.sub_service,
+            "area": lead.area,
+            "urgency": lead.urgency,
+            "description": lead.description,
+            "created_at": lead.created_at.isoformat(),
+            "spots_left": max(0, MAX_UNLOCKS_PER_LEAD - used_spots),
+            "unlocked": unlocked is not None,
+            "customer_phone": lead.customer_phone if unlocked else mask_phone(lead.customer_phone),
+            "can_unlock": fundi.verified and (unlocked is not None or used_spots < MAX_UNLOCKS_PER_LEAD),
+        }
+        payload.append(item)
+    return jsonify(leads=payload, credits=fundi.credits, verified=fundi.verified)
+
+
+@app.post("/api/leads/<int:lead_id>/unlock")
+@fundi_login_required
+def api_unlock(lead_id):
+    fundi = get_signed_in_fundi()
+    lead = db.session.get(Lead, lead_id)
+    if not fundi or not lead:
+        return jsonify(error="This job could not be found."), 404
+    if not fundi.verified:
+        return jsonify(error="Your account needs admin verification before unlocking leads."), 403
+    if fundi.credits < 1:
+        return jsonify(error="No trial credits remain. Use M-Pesa to unlock this customer."), 402
+    if Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
+        return jsonify(error="This customer is already unlocked."), 409
+    if lead.status != "open" or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
+        return jsonify(error="This job is closed or all fundi spots have been taken."), 409
+
+    fundi.credits -= 1
+    success, message = unlock_lead(fundi, lead)
+    if not success:
+        db.session.rollback()
+        return jsonify(error=message), 409
+    db.session.commit()
+    return jsonify(message=message, credits=fundi.credits)
+
+
+@app.post("/api/pay/stk-push")
+@fundi_login_required
+def stk_push():
+    fundi = get_signed_in_fundi()
+    data = request.get_json(silent=True) or {}
+    lead = db.session.get(Lead, data.get("lead_id"))
+    if not fundi or not lead:
+        return jsonify(error="This job could not be found."), 404
+    if not fundi.verified:
+        return jsonify(error="Your account needs admin verification before unlocking leads."), 403
+    if Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
+        return jsonify(error="This customer is already unlocked."), 409
+    if lead.status != "open" or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
+        return jsonify(error="This job is closed or all fundi spots have been taken."), 409
+    mpesa_phone = str(data.get("mpesa_phone", "")).strip()
+    simulate = data.get("simulate") is True
+    if not simulate and not valid_kenyan_phone(mpesa_phone):
+        return jsonify(error="Enter a valid 07/01 Kenyan M-Pesa number."), 400
+
+    payment = Payment(
+        reference=str(uuid.uuid4()),
+        fundi_id=fundi.id,
+        lead_id=lead.id,
+        amount=LEAD_PRICE_KES,
+    )
+    db.session.add(payment)
+    db.session.flush()
+
+    if simulate:
+        if not app.config["DEMO_MODE"] or not app.config["INTASEND_TEST_MODE"]:
+            db.session.rollback()
+            return jsonify(error="Payment simulation is currently disabled."), 403
+        payment.simulated = True
+        ok, message = unlock_lead(fundi, lead, payment)
+        if not ok:
+            db.session.rollback()
+            return jsonify(error=message), 409
+        db.session.commit()
+        return jsonify(message="Test payment simulated. Customer number unlocked.", simulated=True)
+
+    secret_key = app.config["INTASEND_SECRET_KEY"]
+    if not secret_key or secret_key.startswith("your_"):
+        db.session.rollback()
+        return jsonify(error="IntaSend is not configured. Set INTASEND_SECRET_KEY in .env."), 503
+
+    callback_url = f"{app.config['BASE_URL']}{url_for('payment_webhook')}"
+    payload = {
+        "amount": LEAD_PRICE_KES,
+        "phone_number": normalize_phone(mpesa_phone),
+        "api_ref": payment.reference,
+        "comment": f"Ol Kalou lead {lead.reference}",
+        "callback_url": callback_url,
+    }
+    try:
+        response = requests.post(
+            "https://api.intasend.com/api/v1/payment/mpesa-stk-push/",
+            json=payload,
+            headers={"Authorization": f"Bearer {secret_key}", "Content-Type": "application/json"},
+            timeout=20,
+        )
+        response.raise_for_status()
+        provider_result = response.json()
+    except requests.RequestException:
+        db.session.rollback()
+        logger.exception("IntaSend STK push request failed")
+        return jsonify(error="M-Pesa could not be reached. Please try again shortly."), 502
+    except ValueError:
+        db.session.rollback()
+        logger.error("IntaSend returned a non-JSON response")
+        return jsonify(error="M-Pesa returned an unexpected response. Please try again."), 502
+
+    provider_invoice = provider_result.get("invoice") or {}
+    invoice_id = provider_result.get("invoice_id") or provider_result.get("id")
+    if isinstance(provider_invoice, dict):
+        invoice_id = invoice_id or provider_invoice.get("invoice_id") or provider_invoice.get("id")
+    payment.provider_invoice_id = str(invoice_id) if invoice_id else None
+    db.session.commit()
+    return jsonify(
+        message=provider_result.get("detail", "Check your phone and enter your M-Pesa PIN."),
+        payment_reference=payment.reference,
+    )
+
+
+@app.post("/api/pay/webhook")
+@csrf.exempt
+def payment_webhook():
+    data = request.get_json(silent=True) or {}
+    invoice = data.get("invoice")
+    if not isinstance(invoice, dict):
+        invoice = {}
+    invoice_id = data.get("invoice_id") or invoice.get("invoice_id") or invoice.get("id")
+    api_ref = data.get("api_ref")
+    payment = None
+    if api_ref:
+        payment = Payment.query.filter_by(reference=str(api_ref)).first()
+    if not payment and invoice_id:
+        payment = Payment.query.filter_by(provider_invoice_id=str(invoice_id)).first()
+    if not payment:
+        return jsonify(error="Payment reference not found."), 404
+    if payment.status == "completed":
+        return jsonify(message="Already processed."), 200
+    if not app.config["INTASEND_SECRET_KEY"]:
+        logger.error("Rejected IntaSend webhook without configured API credentials")
+        return jsonify(error="Payment verification is unavailable."), 503
+
+    verify_id = str(invoice_id or payment.provider_invoice_id or "")
+    if not verify_id:
+        return jsonify(error="Payment invoice ID is missing."), 400
+    try:
+        verification = requests.get(
+            "https://api.intasend.com/api/v1/payment/status/",
+            params={"invoice_id": verify_id},
+            headers={"Authorization": f"Bearer {app.config['INTASEND_SECRET_KEY']}"},
+            timeout=15,
+        )
+        verification.raise_for_status()
+        verified_data = verification.json()
+    except requests.RequestException:
+        logger.exception("Could not verify IntaSend payment callback")
+        return jsonify(error="Could not verify payment. Please retry the callback."), 502
+    except ValueError:
+        logger.error("IntaSend payment status response was not JSON")
+        return jsonify(error="Could not verify payment."), 502
+
+    verified_invoice_data = verified_data.get("invoice")
+    if not isinstance(verified_invoice_data, dict):
+        verified_invoice_data = {}
+    state = str(
+        verified_data.get("state")
+        or verified_data.get("status")
+        or verified_invoice_data.get("state")
+        or verified_invoice_data.get("status")
+        or ""
+    ).upper()
+    verified_invoice = (
+        verified_data.get("invoice_id")
+        or verified_data.get("id")
+        or verified_invoice_data.get("invoice_id")
+        or verified_invoice_data.get("id")
+    )
+    try:
+        verified_amount = Decimal(
+            str(
+                verified_data.get(
+                    "value",
+                    verified_data.get(
+                        "amount", verified_invoice_data.get("value", verified_invoice_data.get("amount", 0))
+                    ),
+                )
+            )
+        )
+    except (InvalidOperation, TypeError, ValueError):
+        verified_amount = Decimal("0")
+    if str(verified_invoice or verify_id) != verify_id or state not in {"COMPLETE", "COMPLETED", "SUCCESS"}:
+        payment.status = "failed"
+        db.session.commit()
+        return jsonify(message="Payment is not complete."), 200
+    if verified_amount != Decimal(payment.amount):
+        logger.warning("IntaSend payment amount mismatch for reference %s", payment.reference)
+        payment.status = "failed"
+        db.session.commit()
+        return jsonify(error="Payment amount did not match."), 400
+
+    fundi = db.session.get(Fundi, payment.fundi_id)
+    lead = db.session.get(Lead, payment.lead_id)
+    if not fundi or not lead:
+        payment.status = "failed"
+        db.session.commit()
+        return jsonify(error="Payment account or job no longer exists."), 404
+    ok, message = unlock_lead(fundi, lead, payment)
+    if not ok:
+        payment.status = "failed"
+        db.session.commit()
+        return jsonify(error=message), 409
+    db.session.commit()
+    return jsonify(message="Payment verified and customer unlocked."), 200
+
+
+@app.route("/admin", methods=["GET", "POST"])
+def admin():
+    if request.method == "POST":
+        if request.form.get("action") == "logout":
+            session.pop("is_admin", None)
+            session.pop("is_demo_admin", None)
+            return redirect(url_for("admin"))
+        if request.form.get("demo_login") == "true":
+            if not app.config["DEMO_MODE"]:
+                abort(403)
+            session.clear()
+            session["is_admin"] = True
+            session["is_demo_admin"] = True
+            return redirect(url_for("admin"))
+        if request.form.get("password", "") != app.config["ADMIN_PASSWORD"]:
+            flash("That admin password is incorrect.", "error")
+            return redirect(url_for("admin"))
+        session.clear()
+        session["is_admin"] = True
+        if app.config["DEMO_MODE"] and app.config["ADMIN_PASSWORD"] == "admin1234":
+            session["is_demo_admin"] = True
+        return redirect(url_for("admin"))
+    if not session.get("is_admin"):
+        return render_template("admin.html", is_admin=False, is_demo_admin=False)
+
+    leads = Lead.query.order_by(Lead.created_at.desc()).all()
+    fundis = Fundi.query.order_by(Fundi.created_at.desc()).all()
+    stats = {
+        "trades": len(CATEGORY_CATALOG),
+        "leads": Lead.query.count(),
+        "fundis": Fundi.query.count(),
+        "verified_fundis": Fundi.query.filter_by(verified=True).count(),
+        "unlocks": Unlock.query.count(),
+        "revenue": db.session.query(func.coalesce(func.sum(Payment.amount), 0)).filter_by(
+            status="completed", simulated=False
+        ).scalar(),
+    }
+    return render_template(
+        "admin.html",
+        is_admin=True,
+        is_demo_admin=session.get("is_demo_admin", False),
+        leads=leads,
+        fundis=fundis,
+        stats=stats,
+        top_requested_trades=TOP_REQUESTED_TRADES,
+    )
+
+
+@app.post("/admin/leads/<int:lead_id>/status")
+@admin_login_required
+def admin_lead_status(lead_id):
+    lead = db.session.get(Lead, lead_id)
+    if not lead:
+        abort(404)
+    status = request.form.get("status")
+    if status not in {"open", "closed", "completed"}:
+        abort(400)
+    lead.status = status
+    db.session.commit()
+    flash(f"Lead {lead.reference} marked {status}.", "success")
+    return redirect(url_for("admin") + "#leads")
+
+
+@app.post("/admin/leads/<int:lead_id>/delete")
+@admin_login_required
+def admin_delete_lead(lead_id):
+    lead = db.session.get(Lead, lead_id)
+    if not lead:
+        abort(404)
+    db.session.delete(lead)
+    db.session.commit()
+    flash("Lead deleted.", "success")
+    return redirect(url_for("admin") + "#leads")
+
+
+@app.post("/admin/fundis/<int:fundi_id>/verify")
+@admin_login_required
+def admin_verify_fundi(fundi_id):
+    fundi = db.session.get(Fundi, fundi_id)
+    if not fundi:
+        abort(404)
+    verified = request.form.get("verified") == "true"
+    if verified and not fundi.verified and not fundi.trial_credit_granted:
+        fundi.credits += 2
+        fundi.trial_credit_granted = True
+    fundi.verified = verified
+    db.session.commit()
+    flash(
+        "Fundi verified and 2 trial credits granted." if verified else "Fundi verification removed.",
+        "success",
+    )
+    return redirect(url_for("admin") + "#fundis")
+
+
+@app.post("/admin/fundis/<int:fundi_id>/credits")
+@admin_login_required
+def admin_add_credits(fundi_id):
+    fundi = db.session.get(Fundi, fundi_id)
+    if not fundi:
+        abort(404)
+    try:
+        credits = int(request.form.get("credits", ""))
+    except ValueError:
+        abort(400)
+    if not 1 <= credits <= 100:
+        abort(400)
+    fundi.credits += credits
+    db.session.commit()
+    flash(f"Added {credits} bonus credit(s).", "success")
+    return redirect(url_for("admin") + "#fundis")
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return "Request is too large.", 413
+
+
+def migrate_schema():
+    additions = {
+        "lead": {
+            "sub_service": "VARCHAR(120) NOT NULL DEFAULT ''",
+        },
+        "fundi": {
+            "fundi_name": "VARCHAR(80) NOT NULL DEFAULT ''",
+            "trade_categories": "TEXT NOT NULL DEFAULT '[]'",
+            "certification": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "institution": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "service_zones": "TEXT NOT NULL DEFAULT '[]'",
+        },
+    }
+    with db.engine.begin() as connection:
+        for table, columns in additions.items():
+            existing_columns = {column["name"] for column in inspect(connection).get_columns(table)}
+            for name, definition in columns.items():
+                if name not in existing_columns:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+                    )
+
+
+def seed_database():
+    samples = [
+        {
+            "reference": "OKF102A1",
+            "category": "Plumbing & Pipe Fitting",
+            "sub_service": "Pipe Repairs & Leaks",
+            "area": "Rurii",
+            "urgency": "Emergency (Within 2 Hours)",
+            "description": "A water pipe has burst under the kitchen sink and water is spreading. Need a quick repair.",
+            "customer_name": "Sample Customer",
+            "customer_phone": "0712345890",
+        },
+        {
+            "reference": "OKF102A2",
+            "category": "Electrical & Solar Installation",
+            "sub_service": "Meter Box & Fault Troubleshooting",
+            "area": "Ol Kalou Town",
+            "urgency": "Today",
+            "description": "One room has lost power and the breaker keeps tripping. Please check the meter box safely.",
+            "customer_name": "Sample Customer",
+            "customer_phone": "0723456789",
+        },
+        {
+            "reference": "OKF102A3",
+            "category": "Motor Vehicle & Motorcycle Mechanics",
+            "sub_service": "Boda Boda / Motorcycle Repair",
+            "area": "Captain",
+            "urgency": "Within 24 Hours",
+            "description": "My boda has trouble starting and needs its battery and starter checked near Kasuku.",
+            "customer_name": "Sample Customer",
+            "customer_phone": "0112345678",
+        },
+        {
+            "reference": "OKVTC004",
+            "category": "Building & Construction Technology",
+            "sub_service": "Plastering & Tiling",
+            "area": "Passenga",
+            "urgency": "Flexible",
+            "description": "Looking for someone to plaster and tile a small sitting room before we move in next month.",
+            "customer_name": "Sample Customer",
+            "customer_phone": "0713456789",
+        },
+        {
+            "reference": "OKVTC005",
+            "category": "Metalwork, Welding & Fabrication",
+            "sub_service": "Water Tank Stands",
+            "area": "Gichungo",
+            "urgency": "Within 24 Hours",
+            "description": "Need a sturdy raised steel stand made for a 2,000 litre water tank at our home.",
+            "customer_name": "Sample Customer",
+            "customer_phone": "0724567890",
+        },
+        {
+            "reference": "OKVTC006",
+            "category": "ICT, Electronics & Phone Repair",
+            "sub_service": "Smartphone Screen & Charging Port Repair",
+            "area": "Ol Kalou Town",
+            "urgency": "Today",
+            "description": "My Android phone screen is cracked and the charging cable only works at an angle.",
+            "customer_name": "Sample Customer",
+            "customer_phone": "0113456789",
+        },
+    ]
+    for lead_data in samples:
+        lead = Lead.query.filter_by(reference=lead_data["reference"]).first()
+        if lead:
+            for field, value in lead_data.items():
+                setattr(lead, field, value)
+        else:
+            db.session.add(Lead(**lead_data))
+
+    sample_fundi = Fundi.query.filter_by(phone="0700000000").first()
+    if not sample_fundi:
+        sample_fundi = Fundi(
+            phone="0700000000",
+            fundi_name="Peter Maina",
+            certification="NITA Grade II",
+            institution="Nyandarua VTC",
+            pin_hash=generate_password_hash("1234"),
+            verified=True,
+            credits=2,
+            trial_credit_granted=True,
+        )
+        sample_fundi.trades = [
+            "Plumbing & Pipe Fitting",
+            "Electrical & Solar Installation",
+            "Motor Vehicle & Motorcycle Mechanics",
+        ]
+        sample_fundi.zones = SERVICE_ZONES
+        db.session.add(sample_fundi)
+    else:
+        sample_fundi.fundi_name = sample_fundi.fundi_name or "Peter Maina"
+        sample_fundi.certification = sample_fundi.certification or "NITA Grade II"
+        sample_fundi.institution = sample_fundi.institution or "Nyandarua VTC"
+        if not sample_fundi.trades:
+            sample_fundi.trades = [
+                "Plumbing & Pipe Fitting",
+                "Electrical & Solar Installation",
+                "Motor Vehicle & Motorcycle Mechanics",
+            ]
+        if not sample_fundi.zones:
+            sample_fundi.zones = SERVICE_ZONES
+    db.session.commit()
+
+
+with app.app_context():
+    db.create_all()
+    migrate_schema()
+    seed_database()
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000")), debug=False)
