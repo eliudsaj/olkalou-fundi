@@ -5,7 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <meta name="theme-color" content="#0d6b4c">
+  <meta name="theme-color" content="#065f46">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Ol Kalou Fundi">
+  <link rel="manifest" href="{{ url_for('web_manifest') }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/app-icon.svg') }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
   <link rel="canonical" href="{{ request.url_root.rstrip('/') }}{{ request.path }}">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_KE">
@@ -35,9 +41,10 @@
         <span class="brand-mark">OK</span>
         <span><strong>Ol Kalou</strong><small>Fundi &amp; Services</small></span>
       </a>
-      <div class="flex items-center gap-4 text-sm font-semibold">
+      <div class="flex items-center gap-2 text-sm font-semibold sm:gap-4">
         <a class="nav-link" href="{{ url_for('fundis') }}">For fundis</a>
         <a class="nav-admin" href="{{ url_for('admin') }}">Admin</a>
+        <button id="install-app-header" class="install-app-button" type="button" hidden>Install App</button>
       </div>
     </nav>
   </header>
@@ -59,6 +66,10 @@
       <div class="flex flex-wrap gap-4">
         <a href="{{ url_for('home') }}">Browse local services</a>
         <a href="{{ url_for('promo') }}">Share &amp; Promote</a>
+      </div>
+      <div class="install-footer-tools">
+        <button id="install-app-footer" class="button button-outline install-app-button" type="button" hidden>Install App on Phone</button>
+        <p id="ios-install-tip" class="ios-install-tip" hidden>On iPhone Safari: tap Share → Add to Home Screen.</p>
       </div>
     </div>
   </footer>

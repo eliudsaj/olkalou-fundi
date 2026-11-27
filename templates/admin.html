@@ -85,6 +85,32 @@
     </div>
   </section>
 
+  <section id="marketing-analytics" class="analytics-card mt-7">
+    <div class="section-title-row">
+      <div><p class="section-kicker">PRIVACY-SAFE CAMPAIGN PERFORMANCE</p><h2 class="section-title">Marketing &amp; Link Clicks</h2></div>
+      <a class="button button-outline" href="{{ url_for('export_leads_csv') }}">Export leads CSV</a>
+    </div>
+    <div class="admin-kpis marketing-kpis mt-4">
+      <article class="stat-card"><span>Total link clicks</span><strong>{{ marketing_stats.clicks }}</strong><small>Visits to home, fundis and promo</small></article>
+      <article class="stat-card"><span>Unique visitors</span><strong>{{ marketing_stats.unique_visitors }}</strong><small>Daily hashed IDs; repeat days count again</small></article>
+      <article class="stat-card"><span>PWA app installs</span><strong>{{ marketing_stats.installs }}</strong><small>Install events recorded</small></article>
+      <article class="stat-card"><span>Captured marketing leads</span><strong>{{ marketing_stats.leads }}</strong><small>Callback requests</small></article>
+    </div>
+    <div class="table-wrap mt-4">
+      <table class="marketing-source-table">
+        <thead><tr><th>Source</th><th>Total clicks</th><th>Mobile</th><th>Desktop</th></tr></thead>
+        <tbody>
+        {% for row in source_breakdown %}
+          <tr><td><strong>{{ row.source }}</strong></td><td>{{ row.total }}</td><td>{{ row.mobile }}</td><td>{{ row.desktop }}</td></tr>
+        {% else %}
+          <tr><td colspan="4" class="empty-cell">Campaign visits will appear here as people open shared links.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="field-hint mt-2">Visitor IDs are salted daily hashes; raw IP addresses and browser identifiers are not stored. CSV contact numbers are masked in read-only demo access.</p>
+  </section>
+
   <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Fundi profiles <span>{{ fundis|length }}</span></a></div>
   <section id="leads" class="admin-section scroll-mt-5">
     <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>

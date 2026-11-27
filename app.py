@@ -1,22 +1,28 @@
+import csv
+import hashlib
+import io
 import json
 import logging
 import os
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+from urllib.parse import urlencode, urlsplit
 
 import requests
 from dotenv import load_dotenv
 from flask import (
     Flask,
+    Response,
     abort,
     flash,
     jsonify,
     redirect,
     render_template,
     request,
+    send_from_directory,
     session,
     url_for,
 )
@@ -24,7 +30,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 from sqlalchemy import event, func, inspect
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
@@ -179,6 +185,19 @@ TOP_REQUESTED_TRADES = [
     ("Construction", 16),
     ("Mechanics & Tailoring", 13),
 ]
+TRACKED_VISIT_PATHS = ("/", "/fundis", "/promo")
+MARKETING_SOURCE_LABELS = {
+    "direct": "Direct",
+    "whatsapp": "WhatsApp",
+    "facebook": "Facebook",
+    "tiktok": "TikTok",
+    "qr": "QR",
+    "pwa": "PWA",
+    "x": "X",
+    "instagram": "Instagram",
+    "other": "Other",
+}
+MARKETING_INTERESTS = ("Need a Fundi", "Register as VTC Fundi")
 
 
 @event.listens_for(Engine, "connect")
@@ -276,6 +295,27 @@ class ManualPayment(db.Model):
     fundi = db.relationship("Fundi")
 
 
+class VisitLog(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    path = db.Column(db.String(255), nullable=False, index=True)
+    utm_source = db.Column(db.String(40), nullable=False, default="direct", index=True)
+    utm_campaign = db.Column(db.String(100), nullable=False, default="")
+    device_type = db.Column(db.String(16), nullable=False, default="Desktop")
+    referrer = db.Column(db.String(255), nullable=False, default="")
+    visitor_hash = db.Column(db.String(64), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+class MarketingLead(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(80), nullable=False)
+    phone = db.Column(db.String(10), nullable=False)
+    interest = db.Column(db.String(40), nullable=False)
+    ward = db.Column(db.String(40), nullable=False)
+    utm_source = db.Column(db.String(40), nullable=False, default="direct", index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
 @app.context_processor
 def inject_template_values():
     return {
@@ -298,6 +338,80 @@ def mask_phone(phone):
 
 def normalize_phone(phone):
     return f"254{phone[1:]}"
+
+
+def normalized_marketing_source(source):
+    source = (source or "").strip().lower()
+    return source if source in MARKETING_SOURCE_LABELS else ("other" if source else "direct")
+
+
+def current_marketing_source():
+    source = request.args.get("utm_source", "")
+    if not source and request.args.get("source", "").strip().lower() == "pwa":
+        source = "pwa"
+    return normalized_marketing_source(source)
+
+
+def current_marketing_campaign():
+    value = request.args.get("utm_campaign", "").strip()
+    return re.sub(r"[^a-zA-Z0-9._-]", "", value)[:100]
+
+
+def visitor_hash():
+    daily_salt = datetime.now(timezone.utc).date().isoformat()
+    fingerprint = "|".join(
+        (
+            daily_salt,
+            app.config["SECRET_KEY"],
+            request.remote_addr or "",
+            request.headers.get("User-Agent", ""),
+        )
+    )
+    return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+
+
+def visitor_device_type():
+    user_agent = request.headers.get("User-Agent", "")
+    return "Mobile" if re.search(r"android|iphone|ipad|ipod|mobile", user_agent, re.I) else "Desktop"
+
+
+def visitor_referrer():
+    try:
+        parts = urlsplit(request.referrer or "")
+        if not parts.hostname or parts.scheme.lower() not in {"http", "https"}:
+            return ""
+        host = parts.hostname.lower()
+        if parts.port:
+            host = f"{host}:{parts.port}"
+        return f"{parts.scheme.lower()}://{host}"[:255]
+    except ValueError:
+        return ""
+
+
+def save_visit(path, source, campaign):
+    db.session.add(
+        VisitLog(
+            path=path,
+            utm_source=source,
+            utm_campaign=campaign,
+            device_type=visitor_device_type(),
+            referrer=visitor_referrer(),
+            visitor_hash=visitor_hash(),
+        )
+    )
+    try:
+        db.session.commit()
+        return True
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("Could not save privacy-safe visit analytics")
+        return False
+
+
+@app.before_request
+def track_marketing_visit():
+    if request.method == "GET" and request.path in TRACKED_VISIT_PATHS:
+        save_visit(request.path, current_marketing_source(), current_marketing_campaign())
 
 
 def parse_json_list(value, allowed_values, field_name):
@@ -388,45 +502,119 @@ def unlock_lead(fundi, lead, payment=None):
 @app.get("/")
 def home():
     return render_template(
-        "home.html", category_catalog=CATEGORY_CATALOG, areas=AREAS, urgencies=URGENCIES
+        "home.html",
+        category_catalog=CATEGORY_CATALOG,
+        areas=AREAS,
+        urgencies=URGENCIES,
+        marketing_source=current_marketing_source(),
     )
+
+
+@app.get("/manifest.json")
+def web_manifest():
+    response = jsonify(
+        name="Ol Kalou Fundi & Services",
+        short_name="Ol Kalou Fundi",
+        description="Trusted local VTC artisans and services in Ol Kalou, Kenya.",
+        id="/",
+        start_url="/?source=pwa",
+        scope="/",
+        display="standalone",
+        orientation="portrait-primary",
+        background_color="#f8faf8",
+        theme_color="#065f46",
+        icons=[
+            {
+                "src": url_for("static", filename="icons/app-icon-192.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": url_for("static", filename="icons/app-icon-512.png"),
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+        ],
+    )
+    response.mimetype = "application/manifest+json"
+    return response
+
+
+@app.get("/sw.js")
+def service_worker():
+    response = send_from_directory(app.static_folder, "sw.js")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.post("/api/analytics/pwa-install")
+def record_pwa_install():
+    hashed_visitor = visitor_hash()
+    existing = VisitLog.query.filter_by(
+        path="/pwa-install", visitor_hash=hashed_visitor
+    ).first()
+    if existing:
+        return jsonify(recorded=False)
+    if not save_visit("/pwa-install", "pwa", "install"):
+        return jsonify(error="Install analytics could not be saved."), 503
+    return jsonify(recorded=True)
 
 
 @app.get("/promo")
 def promo():
     site_url = app.config["PUBLIC_SITE_URL"]
-    captions = [
+
+    def tracked_url(path, source):
+        query = urlencode({"utm_source": source, "utm_campaign": "promo"})
+        return f"{site_url}{path}?{query}"
+
+    caption_specs = [
         {
             "title": "For Ol Kalou Homeowners & Farmers",
             "audience": "WhatsApp groups · Facebook",
-            "text": (
+            "path": "/",
+            "text_template": (
                 "Ol Kalou homeowners and farmers: Need a trusted plumber, electrician, "
                 "welder, mechanic, or rider? Find verified local VTC fundis for home "
                 "repairs, farm projects, transport, and more. Post your job in minutes "
-                f"and get connected: {site_url}"
+                "and get connected: {url}"
             ),
         },
         {
             "title": "For VTC Graduates & Local Fundis",
             "audience": "Recruiting local artisans",
-            "text": (
+            "path": "/fundis",
+            "text_template": (
                 "Are you a VTC graduate or skilled fundi in Ol Kalou? Join Ol Kalou "
                 "Fundi & Services to showcase your trade and reach nearby customers. "
                 "Graduates from Ol Kalou VTC, Rurii VTC, Kaimbaga VTC, and beyond are "
                 "welcome. New fundis can get 2 free trial credits after verification. "
-                f"Create your profile: {site_url}/fundis"
+                "Create your profile: {url}"
             ),
         },
         {
             "title": "Short Status / TikTok / X Teaser",
             "audience": "Short-form social post",
-            "text": (
+            "path": "/",
+            "text_template": (
                 "Ol Kalou, your next trusted fundi is a few taps away! Find local "
                 "plumbers, electricians, welders, mechanics and more. Book in minutes: "
-                f"{site_url} #OlKalou #Nyandarua #VTCKenya #SupportLocalFundis"
+                "{url} #OlKalou #Nyandarua #VTCKenya #SupportLocalFundis"
             ),
         },
     ]
+    captions = []
+    for spec in caption_specs:
+        caption = {key: value for key, value in spec.items() if key != "text_template"}
+        caption["text"] = spec["text_template"].format(
+            url=tracked_url(spec["path"], "whatsapp")
+        )
+        caption["facebook_url"] = tracked_url(spec["path"], "facebook")
+        caption["x_text"] = spec["text_template"].format(url=tracked_url(spec["path"], "x"))
+        captions.append(caption)
     return render_template(
         "promo.html",
         promo_captions=captions,
@@ -472,6 +660,28 @@ def book():
     db.session.add(lead)
     db.session.commit()
     return redirect(url_for("confirmation", reference=lead.reference))
+
+
+@app.post("/marketing-lead")
+def capture_marketing_lead():
+    name = request.form.get("name", "").strip()
+    phone = request.form.get("phone", "").strip()
+    interest = request.form.get("interest", "").strip()
+    ward = request.form.get("ward", "").strip()
+    source = normalized_marketing_source(request.form.get("utm_source", ""))
+    if not name or len(name) > 80 or not valid_kenyan_phone(phone):
+        flash("Enter your name and a valid 07/01 Kenyan phone number.", "error")
+        return redirect(url_for("home") + "#callback")
+    if interest not in MARKETING_INTERESTS or ward not in AREAS:
+        flash("Choose an interest and Ol Kalou area from the options provided.", "error")
+        return redirect(url_for("home") + "#callback")
+
+    db.session.add(
+        MarketingLead(name=name, phone=phone, interest=interest, ward=ward, utm_source=source)
+    )
+    db.session.commit()
+    flash("Thanks! We’ll call or WhatsApp you soon.", "success")
+    return redirect(url_for("home") + "#callback")
 
 
 @app.get("/confirmation/<reference>")
@@ -995,6 +1205,46 @@ def admin():
             .scalar()
         ),
     }
+    visit_counts = (
+        db.session.query(
+            VisitLog.utm_source,
+            VisitLog.device_type,
+            func.count(VisitLog.id),
+        )
+        .filter(VisitLog.path.in_(TRACKED_VISIT_PATHS))
+        .group_by(VisitLog.utm_source, VisitLog.device_type)
+        .all()
+    )
+    source_breakdown = {}
+    for source, device, count in visit_counts:
+        source_breakdown.setdefault(
+            source,
+            {
+                "source": MARKETING_SOURCE_LABELS.get(source, "Other"),
+                "total": 0,
+                "mobile": 0,
+                "desktop": 0,
+            },
+        )
+        source_breakdown[source]["total"] += count
+        if device == "Mobile":
+            source_breakdown[source]["mobile"] += count
+        else:
+            source_breakdown[source]["desktop"] += count
+    source_breakdown = sorted(
+        source_breakdown.values(), key=lambda row: row["total"], reverse=True
+    )
+    marketing_stats = {
+        "clicks": VisitLog.query.filter(VisitLog.path.in_(TRACKED_VISIT_PATHS)).count(),
+        "unique_visitors": (
+            db.session.query(func.count(func.distinct(VisitLog.visitor_hash)))
+            .filter(VisitLog.path.in_(TRACKED_VISIT_PATHS))
+            .scalar()
+            or 0
+        ),
+        "installs": VisitLog.query.filter_by(path="/pwa-install").count(),
+        "leads": MarketingLead.query.count(),
+    }
     return render_template(
         "admin.html",
         is_admin=True,
@@ -1003,7 +1253,74 @@ def admin():
         fundis=fundis,
         pending_paybill_payments=pending_paybill_payments,
         stats=stats,
+        marketing_stats=marketing_stats,
+        source_breakdown=source_breakdown,
         top_requested_trades=TOP_REQUESTED_TRADES,
+    )
+
+
+def csv_safe(value):
+    text = "" if value is None else str(value)
+    if text.lstrip(" \t\r\n\ufeff").startswith(("=", "+", "-", "@", "\t", "\r")):
+        return f"'{text}"
+    return text
+
+
+@app.get("/admin/export-leads.csv")
+def export_leads_csv():
+    if not session.get("is_admin"):
+        return redirect(url_for("admin"))
+    mask_contacts = session.get("is_demo_admin") or not app.config["ALLOW_ADMIN_ACTIONS"]
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "Lead type",
+            "Reference",
+            "Name",
+            "Phone",
+            "Interest / service",
+            "Area / ward",
+            "Status",
+            "Source",
+            "Created at",
+        ]
+    )
+    for lead in Lead.query.order_by(Lead.created_at.desc()).all():
+        writer.writerow(
+            [
+                csv_safe("Customer booking"),
+                csv_safe(lead.reference),
+                csv_safe(lead.customer_name),
+                csv_safe(mask_phone(lead.customer_phone) if mask_contacts else lead.customer_phone),
+                csv_safe(f"{lead.category} — {lead.sub_service}"),
+                csv_safe(lead.area),
+                csv_safe(lead.status),
+                csv_safe("Customer booking"),
+                csv_safe(lead.created_at.isoformat()),
+            ]
+        )
+    for lead in MarketingLead.query.order_by(MarketingLead.created_at.desc()).all():
+        writer.writerow(
+            [
+                csv_safe("Marketing callback"),
+                csv_safe(lead.id),
+                csv_safe(lead.name),
+                csv_safe(mask_phone(lead.phone) if mask_contacts else lead.phone),
+                csv_safe(lead.interest),
+                csv_safe(lead.ward),
+                csv_safe("Captured"),
+                csv_safe(MARKETING_SOURCE_LABELS.get(lead.utm_source, "Other")),
+                csv_safe(lead.created_at.isoformat()),
+            ]
+        )
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="ol-kalou-leads.csv"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

@@ -22,6 +22,8 @@
       <div class="promo-actions">
         <button class="button button-outline" type="button" data-copy-target="promo-caption-{{ loop.index }}" data-copy-status="promo-status-{{ loop.index }}">Copy text</button>
         <a class="button button-whatsapp" href="https://wa.me/?text={{ caption.text|urlencode }}" target="_blank" rel="noopener noreferrer">Share to WhatsApp</a>
+        <a class="button button-outline" href="https://www.facebook.com/sharer/sharer.php?u={{ caption.facebook_url|urlencode }}" target="_blank" rel="noopener noreferrer">Facebook</a>
+        <a class="button button-outline" href="https://twitter.com/intent/tweet?text={{ caption.x_text|urlencode }}" target="_blank" rel="noopener noreferrer">Share on X</a>
       </div>
       <p class="promo-feedback" id="promo-status-{{ loop.index }}" aria-live="polite"></p>
     </article>

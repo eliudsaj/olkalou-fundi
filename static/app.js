@@ -1,5 +1,77 @@
 (() => {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const installButtons = [
+    document.getElementById("install-app-header"),
+    document.getElementById("install-app-footer"),
+  ].filter(Boolean);
+  const iosInstallTip = document.getElementById("ios-install-tip");
+  let deferredInstallPrompt = null;
+  const isStandalone =
+    window.matchMedia?.("(display-mode: standalone)").matches || Boolean(navigator.standalone);
+
+  async function recordPwaInstall() {
+    try {
+      if (window.localStorage.getItem("olkalou-pwa-install-recorded")) return;
+      const response = await fetch("/api/analytics/pwa-install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+        body: "{}",
+      });
+      if (!response.ok) throw new Error("Could not record the app install event.");
+      window.localStorage.setItem("olkalou-pwa-install-recorded", "true");
+    } catch (error) {
+      console.error("PWA install analytics failed:", error);
+    }
+  }
+
+  function hideInstallOptions() {
+    installButtons.forEach((button) => {
+      button.hidden = true;
+    });
+    if (iosInstallTip) iosInstallTip.hidden = true;
+  }
+
+  if (isStandalone) {
+    hideInstallOptions();
+    recordPwaInstall();
+  } else if (iosInstallTip && /iphone|ipad|ipod/i.test(navigator.userAgent)) {
+    iosInstallTip.hidden = false;
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installButtons.forEach((button) => {
+      button.hidden = false;
+    });
+    if (iosInstallTip) iosInstallTip.hidden = true;
+  });
+
+  installButtons.forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "accepted") await recordPwaInstall();
+      } catch (error) {
+        console.error("Could not start app installation:", error);
+      } finally {
+        deferredInstallPrompt = null;
+        hideInstallOptions();
+      }
+    });
+  });
+
+  window.addEventListener("appinstalled", recordPwaInstall);
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch((error) => {
+        console.error("Service worker registration failed:", error);
+      });
+    });
+  }
+
   let selectedLeadId = null;
   let selectedTrade = "";
   const board = document.getElementById("lead-board");

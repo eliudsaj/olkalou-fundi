@@ -110,6 +110,40 @@
     </div>
   </form>
 </section>
+<section id="callback" class="callback-section mx-auto max-w-6xl px-4 pb-10 sm:px-6">
+  <div class="callback-card">
+    <div class="callback-copy">
+      <p class="section-kicker">A QUICK, NO-PRESSURE FOLLOW-UP</p>
+      <h2>Not ready to book?</h2>
+      <p class="muted mt-2">Drop your number for a quick call or WhatsApp about a service or price estimate.</p>
+    </div>
+    <form method="post" action="{{ url_for('capture_marketing_lead') }}" class="callback-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="utm_source" value="{{ marketing_source }}">
+      <label class="field-label">Your name
+        <input name="name" autocomplete="name" maxlength="80" placeholder="e.g. Wanjiku" required>
+      </label>
+      <label class="field-label">Phone number
+        <input name="phone" type="tel" inputmode="numeric" autocomplete="tel" pattern="(07|01)[0-9]{8}" maxlength="10" placeholder="07XX XXX XXX" required>
+      </label>
+      <label class="field-label">How can we help?
+        <select name="interest" required>
+          <option value="">Choose one</option>
+          <option>Need a Fundi</option>
+          <option>Register as VTC Fundi</option>
+        </select>
+      </label>
+      <label class="field-label">Your area / ward
+        <select name="ward" required>
+          <option value="">Choose your area</option>
+          {% for area in areas %}<option>{{ area }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="button button-primary callback-submit" type="submit">Request a quick call</button>
+    </form>
+    <p class="privacy-note callback-privacy">We’ll only use your number to respond to this request.</p>
+  </div>
+</section>
 <section class="mx-auto grid max-w-6xl gap-4 px-4 pb-12 sm:px-6 md:grid-cols-3">
   <div class="feature-card"><span class="feature-icon">01</span><h3>Choose the right skill</h3><p>Browse local trades and describe the exact service you need.</p></div>
   <div class="feature-card"><span class="feature-icon">02</span><h3>Local fundis review it</h3><p>Providers in your area can see the job and decide if they’re a good fit.</p></div>

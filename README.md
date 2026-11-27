@@ -29,7 +29,7 @@ The customer landing page uses one responsive Unsplash WebP hero and four small 
 
 ## Tests
 
-Run the isolated Paybill workflow tests with:
+Run the application workflow tests with:
 
 ```bash
 venv/bin/python -m unittest discover -s tests -v
@@ -57,7 +57,13 @@ The admin dashboard includes provider verification and lead management, summary 
 
 ## Social promotion
 
-The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, WhatsApp share links, and a 1080 × 1080 PNG flyer rendered and downloaded with the browser's built-in Canvas API. The promo copy and flyer use `PUBLIC_SITE_URL`, which defaults to `https://olkalou-fundis.elysee.co.ke`.
+The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, and a 1080 × 1080 PNG flyer rendered and downloaded with the browser's built-in Canvas API. The promo copy and flyer use `PUBLIC_SITE_URL`, which defaults to `https://olkalou-fundis.elysee.co.ke`.
+
+## PWA and marketing analytics
+
+The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, fundi, API, and other dynamic/private pages are never cached.
+
+Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
 ## IntaSend M-Pesa
 

@@ -18,7 +18,17 @@ os.environ.update(
     }
 )
 
-from app import Fundi, Lead, ManualPayment, Unlock, app, db, seed_database
+from app import (
+    Fundi,
+    Lead,
+    MarketingLead,
+    ManualPayment,
+    Unlock,
+    VisitLog,
+    app,
+    db,
+    seed_database,
+)
 
 app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 
@@ -210,6 +220,162 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertTrue(unlocked_lead["unlocked"])
         self.assertEqual(unlocked_lead["customer_phone"], "0712345890")
+
+    def test_pwa_manifest_service_worker_and_install_analytics(self):
+        client = app.test_client()
+        manifest_response = client.get("/manifest.json")
+        self.assertEqual(manifest_response.status_code, 200)
+        self.assertEqual(manifest_response.mimetype, "application/manifest+json")
+        manifest = manifest_response.get_json()
+        self.assertEqual(manifest["name"], "Ol Kalou Fundi & Services")
+        self.assertEqual(manifest["short_name"], "Ol Kalou Fundi")
+        self.assertEqual(manifest["start_url"], "/?source=pwa")
+        self.assertEqual(
+            {icon["sizes"] for icon in manifest["icons"]}, {"192x192", "512x512"}
+        )
+        for icon in manifest["icons"]:
+            icon_response = client.get(icon["src"])
+            self.assertEqual(icon_response.status_code, 200)
+            icon_response.close()
+        apple_icon_response = client.get("/static/icons/apple-touch-icon.png")
+        self.assertEqual(apple_icon_response.status_code, 200)
+        apple_icon_response.close()
+
+        pwa_landing = client.get("/?source=pwa")
+        self.assertEqual(pwa_landing.status_code, 200)
+        pwa_landing.close()
+        service_worker = client.get("/sw.js")
+        self.assertEqual(service_worker.status_code, 200)
+        self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
+        self.assertIn(b"/admin", service_worker.data)
+        self.assertIn(b"offline.html", service_worker.data)
+
+        token, _ = self.csrf_token(client, "/")
+        self.assertEqual(
+            client.post("/api/analytics/pwa-install", json={}).status_code, 400
+        )
+        first_install = client.post(
+            "/api/analytics/pwa-install",
+            json={},
+            headers={"X-CSRFToken": token},
+        )
+        self.assertEqual(first_install.status_code, 200)
+        self.assertTrue(first_install.json["recorded"])
+        repeated_install = client.post(
+            "/api/analytics/pwa-install",
+            json={},
+            headers={"X-CSRFToken": token},
+        )
+        self.assertEqual(repeated_install.status_code, 200)
+        self.assertFalse(repeated_install.json["recorded"])
+        with app.app_context():
+            self.assertEqual(VisitLog.query.filter_by(path="/pwa-install").count(), 1)
+            self.assertEqual(
+                VisitLog.query.filter_by(path="/", utm_source="pwa").count(), 1
+            )
+
+    def test_visit_attribution_privacy_and_marketing_callback(self):
+        client = app.test_client()
+        user_agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile"
+        response = client.get(
+            "/promo?utm_source=whatsapp&utm_campaign=promo",
+            headers={
+                "User-Agent": user_agent,
+                "Referer": "https://social.example/group?private=tracking",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"utm_source=whatsapp&amp;utm_campaign=promo", response.data)
+        self.assertIn(
+            b"%3Futm_source%3Dfacebook%26utm_campaign%3Dpromo", response.data
+        )
+        self.assertIn(b"%3Futm_source%3Dx%26utm_campaign%3Dpromo", response.data)
+        client.get("/fundis?utm_source=tiktok")
+        with app.app_context():
+            visit = VisitLog.query.filter_by(path="/promo").one()
+            self.assertEqual(visit.utm_source, "whatsapp")
+            self.assertEqual(visit.utm_campaign, "promo")
+            self.assertEqual(visit.device_type, "Mobile")
+            self.assertEqual(visit.referrer, "https://social.example")
+            self.assertEqual(len(visit.visitor_hash), 64)
+            self.assertFalse(hasattr(visit, "ip_address"))
+            self.assertFalse(hasattr(visit, "user_agent"))
+            self.assertEqual(
+                VisitLog.query.filter_by(path="/fundis", utm_source="tiktok").count(),
+                1,
+            )
+
+        token, home_page = self.csrf_token(client, "/?utm_source=whatsapp")
+        self.assertIn(b'name="utm_source" value="whatsapp"', home_page)
+        callback_data = {
+            "csrf_token": token,
+            "name": "Wanjiku Njeri",
+            "phone": "0712345678",
+            "interest": "Need a Fundi",
+            "ward": "Ol Kalou Town",
+            "utm_source": "whatsapp",
+        }
+        invalid = dict(callback_data, phone="12345")
+        invalid_response = client.post(
+            "/marketing-lead", data=invalid, follow_redirects=True
+        )
+        self.assertIn(b"valid 07/01 Kenyan phone number", invalid_response.data)
+        self.assertEqual(
+            client.post("/marketing-lead", data=callback_data).status_code, 302
+        )
+        with app.app_context():
+            lead = MarketingLead.query.one()
+            self.assertEqual(lead.name, "Wanjiku Njeri")
+            self.assertEqual(lead.phone, "0712345678")
+            self.assertEqual(lead.utm_source, "whatsapp")
+            self.assertEqual(lead.ward, "Ol Kalou Town")
+
+    def test_admin_analytics_and_demo_masked_csv_export(self):
+        with app.app_context():
+            db.session.add(
+                MarketingLead(
+                    name="=2+2",
+                    phone="0712345678",
+                    interest="Need a Fundi",
+                    ward="Rurii",
+                    utm_source="facebook",
+                )
+            )
+            db.session.commit()
+
+        guest_client = app.test_client()
+        self.assertEqual(guest_client.get("/admin/export-leads.csv").status_code, 302)
+
+        demo_client = app.test_client()
+        demo_token, _ = self.csrf_token(demo_client, "/admin")
+        demo_client.post(
+            "/admin",
+            data={"csrf_token": demo_token, "demo_login": "true"},
+            follow_redirects=True,
+        )
+        _, dashboard = self.csrf_token(demo_client, "/admin")
+        self.assertIn(b"Marketing &amp; Link Clicks", dashboard)
+        self.assertIn(b"Export leads CSV", dashboard)
+        demo_csv = demo_client.get("/admin/export-leads.csv")
+        self.assertEqual(demo_csv.status_code, 200)
+        self.assertEqual(demo_csv.mimetype, "text/csv")
+        self.assertIn(b"0712 *** 678", demo_csv.data)
+        self.assertNotIn(b"0712345678", demo_csv.data)
+        self.assertIn(b"'=2+2", demo_csv.data)
+
+        admin_client = app.test_client()
+        admin_token, _ = self.csrf_token(admin_client, "/admin")
+        admin_client.post(
+            "/admin",
+            data={
+                "csrf_token": admin_token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+            follow_redirects=True,
+        )
+        real_admin_csv = admin_client.get("/admin/export-leads.csv")
+        self.assertEqual(real_admin_csv.status_code, 200)
+        self.assertIn(b"0712345678", real_admin_csv.data)
 
 
 if __name__ == "__main__":
