@@ -28,6 +28,7 @@ from app import (
     VisitLog,
     app,
     db,
+    normalize_database_url,
     seed_database,
 )
 
@@ -35,6 +36,33 @@ app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 
 
 class PaybillWorkflowTests(unittest.TestCase):
+    def test_postgres_urls_use_psycopg_driver_and_keep_supported_options(self):
+        normalized = normalize_database_url(
+            "postgres://dbuser:dbpass@neon.example/service"
+            "?sslmode=require&channel_binding=require&pgbouncer=true"
+        )
+        self.assertEqual(
+            normalized,
+            "postgresql+psycopg://dbuser:dbpass@neon.example/service"
+            "?sslmode=require&channel_binding=require",
+        )
+        self.assertEqual(
+            normalize_database_url("postgresql://dbuser@localhost/service"),
+            "postgresql+psycopg://dbuser@localhost/service",
+        )
+        self.assertEqual(
+            normalize_database_url("postgresql+psycopg://dbuser@localhost/service"),
+            "postgresql+psycopg://dbuser@localhost/service",
+        )
+        self.assertEqual(
+            normalize_database_url("sqlite:///olkalou.db"),
+            "sqlite:///olkalou.db",
+        )
+        self.assertEqual(
+            app.config["SQLALCHEMY_ENGINE_OPTIONS"],
+            {"pool_pre_ping": True, "pool_recycle": 300},
+        )
+
     def setUp(self):
         with app.app_context():
             db.drop_all()

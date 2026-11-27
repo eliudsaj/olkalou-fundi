@@ -25,7 +25,7 @@ The app creates `olkalou.db`, applies additive schema updates to existing local 
 
 Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The fundi and admin sign-in pages include one-click demo login buttons. The sample fundi starts with two trial credits; use the **Simulate M-Pesa Payment (Test Mode)** button for further test unlocks without charging money. The default demo admin view is read-only and masks customer numbers. New accounts receive two credits after admin verification.
 
-The customer landing page uses one responsive Unsplash WebP hero and four small WebP trade thumbnails loaded remotely; the eleven service-category icons remain inline SVG. No photos or front-end framework files are bundled in the project. The existing SQLAlchemy, Flask-WTF, and PostgreSQL driver dependencies are retained because the application uses them for database support, CSRF protection, and Render PostgreSQL deployments.
+The customer landing page uses one responsive Unsplash WebP hero and four small WebP trade thumbnails loaded remotely; the eleven service-category icons remain inline SVG. No photos or front-end framework files are bundled in the project. SQLAlchemy, Flask-WTF, and Psycopg 3's binary PostgreSQL driver support database access, CSRF protection, and Render PostgreSQL deployments.
 
 ## Tests
 
@@ -90,7 +90,7 @@ Never deploy the local `.env` defaults or commit `.env` to source control. Use R
 3. The Blueprint generates unique `SECRET_KEY` and `ADMIN_PASSWORD` values instead of committing credentials to the repository. Find the generated admin password in the Render service's environment settings. The one-click demo admin login remains read-only.
 4. The Blueprint enables `DEMO_MODE` and `INTASEND_TEST_MODE` for the public demo and sets `PYTHON_VERSION=3.10.14`. Keep IntaSend credentials unset unless you intend to accept real payments.
 5. Render supplies `RENDER_EXTERNAL_URL`; the app uses it for secure cookies and payment callbacks unless you override `BASE_URL`.
-6. Free web-service storage is ephemeral, so its SQLite database can reset on restart or redeploy. For persistent customer leads, attach PostgreSQL and set `DATABASE_URL` to its connection string. The app normalizes Render-style `postgres://` URLs.
+6. Free web-service storage is ephemeral, so its SQLite database can reset on restart or redeploy. For persistent customer leads, attach PostgreSQL and set `DATABASE_URL` to its connection string. The app normalizes PostgreSQL URLs to SQLAlchemy's Psycopg 3 driver, preserves supported options such as `sslmode=require`, and uses connection health/recycle settings for Neon.
 7. Tables and any missing profile columns initialize automatically; six reference-keyed demo leads are seeded when missing without deleting existing customer data.
 
 For production, use PostgreSQL rather than an ephemeral local SQLite file. Tailwind is loaded from its CDN as requested; a compiled local stylesheet is preferable if you later remove the CDN dependency for a strict production asset pipeline.
