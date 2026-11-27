@@ -30,27 +30,58 @@
     {% endfor %}
   </div>
 
-  <section class="promo-flyer-card mt-7" aria-labelledby="flyer-title">
-    <div class="promo-flyer-copy">
-      <p class="section-kicker">A SHAREABLE SQUARE, READY TO GO</p>
-      <h2 id="flyer-title">Download the promo flyer</h2>
-      <p class="muted mt-2">A sharp, branded 1080 × 1080 PNG made right here in your browser—no extra apps or libraries.</p>
-      <button id="download-promo-flyer" class="button button-primary mt-5" type="button">Download flyer PNG <span aria-hidden="true">↓</span></button>
-      <p class="flyer-file-note">Sized for WhatsApp Status, Facebook, and Instagram.</p>
-      <p id="flyer-download-status" class="promo-feedback" aria-live="polite"></p>
-    </div>
-    <div class="promo-flyer-preview">
-      <canvas
-        id="promo-flyer"
-        class="promo-flyer-canvas"
-        width="1080"
-        height="1080"
-        data-domain="{{ promo_domain }}"
-        role="img"
-        aria-label="Ol Kalou Fundi and Services square promotional flyer">
-        Ol Kalou Fundi &amp; Services: trusted local VTC artisans in Ol Kalou.
-      </canvas>
-    </div>
-  </section>
+  <div class="promo-generator-grid mt-7">
+    <section class="promo-flyer-card" aria-labelledby="flyer-title">
+      <div class="promo-flyer-copy">
+        <p class="section-kicker">A SHAREABLE SQUARE, READY TO GO</p>
+        <h2 id="flyer-title">Download the promo flyer</h2>
+        <p class="muted mt-2">A sharp, branded 1080 × 1080 PNG made right here in your browser—no extra apps or libraries.</p>
+        <button id="download-promo-flyer" class="button button-primary mt-5" type="button">Download flyer PNG <span aria-hidden="true">↓</span></button>
+        <p class="flyer-file-note">Sized for WhatsApp Status, Facebook, and Instagram.</p>
+        <p id="flyer-download-status" class="promo-feedback" aria-live="polite"></p>
+      </div>
+      <div class="promo-flyer-preview">
+        <canvas
+          id="promo-flyer"
+          class="promo-flyer-canvas"
+          width="1080"
+          height="1080"
+          data-domain="{{ promo_domain }}"
+          role="img"
+          aria-label="Ol Kalou Fundi and Services square promotional flyer">
+          Ol Kalou Fundi &amp; Services: trusted local VTC artisans in Ol Kalou.
+        </canvas>
+      </div>
+    </section>
+
+    <section class="promo-video-card" aria-labelledby="promo-video-title">
+      <div class="promo-video-copy">
+        <p class="section-kicker">A 15-SECOND VERTICAL STORY</p>
+        <h2 id="promo-video-title">Make a promo video</h2>
+        <p class="muted mt-2">Create a 1080 × 1920 animated video for WhatsApp Status, TikTok, and Reels—directly in this browser.</p>
+        <button id="generate-promo-video" class="button button-primary mt-5" type="button">Generate &amp; Download 15s Promo Video</button>
+        <div id="promo-video-progress-wrap" class="promo-video-progress-wrap" hidden>
+          <div class="promo-video-progress-track" role="progressbar" aria-label="Video render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="promo-video-progress-bar"></span>
+          </div>
+          <p id="promo-video-progress-label" class="promo-video-progress-label">Rendering video... 0%</p>
+        </div>
+        <p id="promo-video-status" class="promo-feedback" aria-live="polite">No external libraries or video files are used.</p>
+        <a id="download-promo-video" class="button button-outline promo-video-download" href="#" hidden>Download Video <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="promo-video-frame">
+        <div id="promo-video-placeholder" class="promo-video-placeholder">
+          <span class="promo-video-placeholder-mark">OK</span>
+          <strong>Ol Kalou Fundi<br>&amp; Services</strong>
+          <span>15 seconds · Vertical 9:16</span>
+          <span class="promo-video-placeholder-url">{{ promo_domain }}</span>
+        </div>
+        <video id="promo-video-preview" class="promo-video-preview" controls playsinline preload="metadata" hidden></video>
+      </div>
+      <canvas id="promo-video-canvas" class="promo-video-canvas" width="1080" height="1920" aria-hidden="true"></canvas>
+      <script id="promo-video-config" type="application/json">{{ promo_video_config|tojson }}</script>
+    </section>
+  </div>
 </section>
+<script src="{{ url_for('static', filename='promo-video.js') }}"></script>
 {% endblock %}

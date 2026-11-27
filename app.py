@@ -52,7 +52,10 @@ if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgres://"):
         "postgres://", "postgresql://", 1
     )
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_pre_ping": True,
+    "pool_recycle": 300,
+}
 app.config["DEV_MODE"] = os.getenv("DEV_MODE", "false").strip().lower() == "true"
 app.config["DEMO_MODE"] = os.getenv("DEMO_MODE", "false").strip().lower() == "true"
 app.config["INTASEND_TEST_MODE"] = (
@@ -566,6 +569,7 @@ def record_pwa_install():
 @app.get("/promo")
 def promo():
     site_url = app.config["PUBLIC_SITE_URL"]
+    promo_domain = site_url.removeprefix("https://").removeprefix("http://")
 
     def tracked_url(path, source):
         query = urlencode({"utm_source": source, "utm_campaign": "promo"})
@@ -618,7 +622,29 @@ def promo():
     return render_template(
         "promo.html",
         promo_captions=captions,
-        promo_domain=site_url.removeprefix("https://").removeprefix("http://"),
+        promo_domain=promo_domain,
+        promo_video_config={
+            "duration": 15,
+            "domain": promo_domain,
+            "trades": [
+                "Plumbing & Water",
+                "Solar & Electrical",
+                "Welding & Fabrication",
+                "Mechanics",
+                "Carpentry",
+                "Tailoring",
+                "Salon & ICT",
+            ],
+            "areas": [
+                "Ol Kalou Town",
+                "Rurii",
+                "Passenga",
+                "Gichungo",
+                "Captain",
+                "Kaimbaga",
+                "Mirangine",
+            ],
+        },
     )
 
 

@@ -57,7 +57,7 @@ The admin dashboard includes provider verification and lead management, summary 
 
 ## Social promotion
 
-The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, and a 1080 × 1080 PNG flyer rendered and downloaded with the browser's built-in Canvas API. The promo copy and flyer use `PUBLIC_SITE_URL`, which defaults to `https://olkalou-fundis.elysee.co.ke`.
+The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, a 1080 × 1080 PNG flyer, and a 15-second 1080 × 1920 animated promo video. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://olkalou-fundis.elysee.co.ke`.
 
 ## PWA and marketing analytics
 
