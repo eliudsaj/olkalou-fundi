@@ -142,6 +142,82 @@
     </details>
   </div>
 
+  <section id="paybill" class="paybill-card mt-6" aria-labelledby="paybill-title">
+    <div class="section-title-row">
+      <div>
+        <p class="section-kicker">SAFARICOM M-PESA</p>
+        <h2 id="paybill-title" class="section-title">Pay via M-Pesa Paybill (Instant Manual Confirmation)</h2>
+        <p class="muted mt-2 text-sm">Pay with Lipa na M-Pesa, then submit the receipt code. An admin will match it against the Paybill statement before credits are added.</p>
+      </div>
+    </div>
+    <div class="paybill-instructions mt-4">
+      <div class="paybill-instruction">
+        <span>Business / Paybill No.</span>
+        <strong>{{ paybill_business_no }}</strong>
+        <button class="table-action" type="button" data-copy-value="{{ paybill_business_no }}" data-copy-status="paybill-business-status">Copy</button>
+        <span id="paybill-business-status" class="copy-feedback" aria-live="polite"></span>
+      </div>
+      <div class="paybill-instruction">
+        <span>Account No.</span>
+        <strong>{{ paybill_account_no }}</strong>
+        <button class="table-action" type="button" data-copy-value="{{ paybill_account_no }}" data-copy-status="paybill-account-status">Copy</button>
+        <span id="paybill-account-status" class="copy-feedback" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="paybill-package-list mt-3" aria-label="Available credit packages">
+      {% for amount, credits in paybill_credit_packages %}
+      <span>KES {{ amount }} <strong>{{ credits }} Lead Credit{{ "" if credits == 1 else "s" }}</strong></span>
+      {% endfor %}
+    </div>
+    <form method="post" action="{{ url_for('submit_paybill_payment') }}" class="paybill-form mt-5">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field-label">M-Pesa transaction code
+        <input name="mpesa_code" type="text" inputmode="text" autocomplete="off" minlength="10" maxlength="10" pattern="[A-Za-z0-9]{10}" placeholder="e.g. SL89K2M1P0" required>
+        <span class="field-hint">Enter the 10 letters/numbers shown on your M-Pesa receipt.</span>
+      </label>
+      <label class="field-label">M-Pesa phone number used
+        <input name="sender_phone" type="tel" inputmode="numeric" pattern="(07|01)[0-9]{8}" maxlength="10" placeholder="07XX XXX XXX" required>
+      </label>
+      <label class="field-label">Package / amount paid
+        <select name="amount_kes" required>
+          <option value="">Choose the amount you paid</option>
+          {% for amount, credits in paybill_credit_packages %}
+          <option value="{{ amount }}">KES {{ amount }} — {{ credits }} Lead Credit{{ "" if credits == 1 else "s" }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field-label">Unlock a specific job after approval <span class="field-hint">Optional; one credit is used. Without a job, credits go to your balance.</span>
+        <select name="lead_id">
+          <option value="">Buy credits only</option>
+          {% for lead in paybill_leads %}
+          <option value="{{ lead.id }}">{{ lead.category }} · {{ lead.area }} · {{ lead.reference }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="button button-primary paybill-submit" type="submit">Submit M-Pesa code for verification</button>
+    </form>
+
+    <div class="paybill-history mt-6">
+      <div class="section-title-row">
+        <div><p class="section-kicker">PAYMENT HISTORY</p><h3 class="mt-1">Your submitted M-Pesa codes</h3></div>
+      </div>
+      <div class="manual-payment-list mt-3">
+        {% for payment in manual_payments %}
+        <article class="manual-payment-row">
+          <div>
+            <strong>{{ payment.mpesa_code }}</strong>
+            <small>KES {{ payment.amount_kes }} · {{ payment.credits_requested }} {{ "credit" if payment.credits_requested == 1 else "credits" }} · {{ payment.created_at.strftime("%d %b %Y, %H:%M") }}</small>
+            {% if payment.lead_id %}<small>Selected job #{{ payment.lead_id }} for direct unlock</small>{% endif %}
+          </div>
+          <span class="status-pill status-{{ payment.status }}">{{ "Pending Verification" if payment.status == "pending" else payment.status|title }}</span>
+        </article>
+        {% else %}
+        <p class="muted text-sm">No Paybill codes submitted yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
   <section class="mt-8">
     <div class="section-title-row"><div><p class="section-kicker">FRESH OPPORTUNITIES</p><h2 class="section-title">Open local jobs</h2></div><span class="muted text-sm" id="lead-count"></span></div>
     <div class="board-toolbar">

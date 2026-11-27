@@ -11,6 +11,8 @@ services:
         value: "True"
       - key: INTASEND_TEST_MODE
         value: "True"
+      - key: ALLOW_ADMIN_ACTIONS
+        value: "True"
       - key: PYTHON_VERSION
         value: "3.10.14"
       - key: DEV_MODE

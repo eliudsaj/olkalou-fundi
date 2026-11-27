@@ -55,6 +55,9 @@ app.config["INTASEND_TEST_MODE"] = (
     ).strip().lower()
     == "true"
 )
+app.config["ALLOW_ADMIN_ACTIONS"] = (
+    os.getenv("ALLOW_ADMIN_ACTIONS", "false").strip().lower() == "true"
+)
 app.config["ADMIN_PASSWORD"] = os.getenv("ADMIN_PASSWORD", "admin1234")
 app.config["INTASEND_PUBLISHABLE_KEY"] = os.getenv("INTASEND_PUBLISHABLE_KEY", "")
 app.config["INTASEND_SECRET_KEY"] = os.getenv("INTASEND_SECRET_KEY", "")
@@ -166,6 +169,9 @@ URGENCIES = ["Emergency (Within 2 Hours)", "Today", "Within 24 Hours", "Flexible
 PHONE_RE = re.compile(r"^(?:07|01)\d{8}$")
 LEAD_PRICE_KES = 100
 MAX_UNLOCKS_PER_LEAD = 3
+PAYBILL_BUSINESS_NO = "522522"
+PAYBILL_ACCOUNT_NO = "7971204"
+PAYBILL_CREDIT_PACKAGES = {50: 1, 100: 2, 200: 5}
 TOP_REQUESTED_TRADES = [
     ("Plumbing & Water", 28),
     ("Electrical & Solar", 24),
@@ -257,11 +263,25 @@ class Payment(db.Model):
     completed_at = db.Column(db.DateTime, nullable=True)
 
 
+class ManualPayment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    fundi_id = db.Column(db.Integer, db.ForeignKey("fundi.id"), nullable=False, index=True)
+    lead_id = db.Column(db.Integer, db.ForeignKey("lead.id", ondelete="SET NULL"), nullable=True)
+    amount_kes = db.Column(db.Integer, nullable=False)
+    mpesa_code = db.Column(db.String(10), nullable=False, unique=True, index=True)
+    sender_phone = db.Column(db.String(10), nullable=False)
+    credits_requested = db.Column(db.Integer, nullable=False, default=1)
+    status = db.Column(db.String(16), nullable=False, default="pending", index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    fundi = db.relationship("Fundi")
+
+
 @app.context_processor
 def inject_template_values():
     return {
         "dev_mode": app.config["DEV_MODE"],
         "demo_mode": app.config["DEMO_MODE"],
+        "allow_admin_actions": app.config["ALLOW_ADMIN_ACTIONS"],
         "intasend_test_mode": app.config["INTASEND_TEST_MODE"],
         "mask_phone": mask_phone,
         "csrf_token": generate_csrf,
@@ -332,7 +352,7 @@ def admin_login_required(view):
     def wrapped(*args, **kwargs):
         if not session.get("is_admin"):
             return redirect(url_for("admin"))
-        if session.get("is_demo_admin"):
+        if session.get("is_demo_admin") or not app.config["ALLOW_ADMIN_ACTIONS"]:
             abort(403)
         return view(*args, **kwargs)
 
@@ -521,6 +541,8 @@ def fundis():
     profile_url = ""
     matching_leads = 0
     unlocked_contacts = 0
+    manual_payments = []
+    paybill_leads = []
     if fundi:
         trades = ", ".join(fundi.trades) or "local"
         credentials = fundi.credential_label or "Ol Kalou service provider"
@@ -537,6 +559,27 @@ def fundis():
         )
         matching_leads = matching_lead_count(fundi)
         unlocked_contacts = Unlock.query.filter_by(fundi_id=fundi.id).count()
+        manual_payments = (
+            ManualPayment.query.filter_by(fundi_id=fundi.id)
+            .order_by(ManualPayment.created_at.desc())
+            .limit(20)
+            .all()
+        )
+        unlocked_lead_ids = {
+            row[0] for row in db.session.query(Unlock.lead_id).filter_by(fundi_id=fundi.id)
+        }
+        unlock_counts = dict(
+            db.session.query(Unlock.lead_id, func.count(Unlock.id))
+            .group_by(Unlock.lead_id)
+            .all()
+        )
+        open_leads = Lead.query.filter_by(status="open").order_by(Lead.created_at.desc()).all()
+        paybill_leads = [
+            lead
+            for lead in open_leads
+            if lead.id not in unlocked_lead_ids
+            and unlock_counts.get(lead.id, 0) < MAX_UNLOCKS_PER_LEAD
+        ]
     return render_template(
         "fundis.html",
         fundi=fundi,
@@ -547,9 +590,81 @@ def fundis():
         unlocked_contacts=unlocked_contacts,
         share_message=share_message,
         profile_url=profile_url,
+        manual_payments=manual_payments,
+        paybill_leads=paybill_leads,
+        paybill_business_no=PAYBILL_BUSINESS_NO,
+        paybill_account_no=PAYBILL_ACCOUNT_NO,
+        paybill_credit_packages=PAYBILL_CREDIT_PACKAGES.items(),
         demo_mode=app.config["DEMO_MODE"],
         intasend_test_mode=app.config["INTASEND_TEST_MODE"],
     )
+
+
+@app.post("/fundis/paybill")
+@fundi_login_required
+def submit_paybill_payment():
+    fundi = get_signed_in_fundi()
+    if not fundi:
+        abort(401)
+
+    mpesa_code = request.form.get("mpesa_code", "").strip().upper()
+    sender_phone = request.form.get("sender_phone", "").strip()
+    try:
+        amount_kes = int(request.form.get("amount_kes", ""))
+    except ValueError:
+        amount_kes = 0
+    lead_id_value = request.form.get("lead_id", "").strip()
+
+    if not re.fullmatch(r"[A-Z0-9]{10}", mpesa_code):
+        flash("Enter the 10-character M-Pesa transaction code from your receipt.", "error")
+        return redirect(url_for("fundis") + "#paybill")
+    if not valid_kenyan_phone(sender_phone):
+        flash("Enter the Kenyan phone number used to make the Paybill payment.", "error")
+        return redirect(url_for("fundis") + "#paybill")
+    credits_requested = PAYBILL_CREDIT_PACKAGES.get(amount_kes)
+    if not credits_requested:
+        flash("Choose one of the listed Paybill credit packages.", "error")
+        return redirect(url_for("fundis") + "#paybill")
+
+    lead = None
+    if lead_id_value:
+        try:
+            lead_id = int(lead_id_value)
+        except ValueError:
+            lead_id = 0
+        lead = db.session.get(Lead, lead_id)
+        if (
+            not lead
+            or lead.status != "open"
+            or Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first()
+            or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD
+        ):
+            flash("That job is no longer available for a direct unlock. Choose another or buy credits.", "error")
+            return redirect(url_for("fundis") + "#paybill")
+
+    if ManualPayment.query.filter_by(mpesa_code=mpesa_code).first():
+        flash("That M-Pesa transaction code has already been submitted.", "error")
+        return redirect(url_for("fundis") + "#paybill")
+
+    submission = ManualPayment(
+        fundi_id=fundi.id,
+        lead_id=lead.id if lead else None,
+        amount_kes=amount_kes,
+        mpesa_code=mpesa_code,
+        sender_phone=sender_phone,
+        credits_requested=credits_requested,
+    )
+    db.session.add(submission)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if ManualPayment.query.filter_by(mpesa_code=mpesa_code).first():
+            flash("That M-Pesa transaction code has already been submitted.", "error")
+            return redirect(url_for("fundis") + "#paybill")
+        raise
+    flash("Payment code submitted. Your credits will be added after admin verification.", "success")
+    return redirect(url_for("fundis") + "#paybill")
 
 
 @app.post("/fundis/profile")
@@ -858,15 +973,27 @@ def admin():
 
     leads = Lead.query.order_by(Lead.created_at.desc()).all()
     fundis = Fundi.query.order_by(Fundi.created_at.desc()).all()
+    pending_paybill_payments = []
+    if app.config["ALLOW_ADMIN_ACTIONS"] and not session.get("is_demo_admin"):
+        pending_paybill_payments = (
+            ManualPayment.query.filter_by(status="pending")
+            .order_by(ManualPayment.created_at.asc())
+            .all()
+        )
     stats = {
         "trades": len(CATEGORY_CATALOG),
         "leads": Lead.query.count(),
         "fundis": Fundi.query.count(),
         "verified_fundis": Fundi.query.filter_by(verified=True).count(),
         "unlocks": Unlock.query.count(),
-        "revenue": db.session.query(func.coalesce(func.sum(Payment.amount), 0)).filter_by(
-            status="completed", simulated=False
-        ).scalar(),
+        "revenue": (
+            db.session.query(func.coalesce(func.sum(Payment.amount), 0))
+            .filter_by(status="completed", simulated=False)
+            .scalar()
+            + db.session.query(func.coalesce(func.sum(ManualPayment.amount_kes), 0))
+            .filter_by(status="approved")
+            .scalar()
+        ),
     }
     return render_template(
         "admin.html",
@@ -874,9 +1001,60 @@ def admin():
         is_demo_admin=session.get("is_demo_admin", False),
         leads=leads,
         fundis=fundis,
+        pending_paybill_payments=pending_paybill_payments,
         stats=stats,
         top_requested_trades=TOP_REQUESTED_TRADES,
     )
+
+
+@app.post("/admin/paybill/<int:payment_id>/<action>")
+@admin_login_required
+def admin_paybill_payment(payment_id, action):
+    if action not in {"approve", "reject"}:
+        abort(404)
+    new_status = "approved" if action == "approve" else "rejected"
+    changed = ManualPayment.query.filter_by(
+        id=payment_id, status="pending"
+    ).update({"status": new_status}, synchronize_session=False)
+    if not changed:
+        db.session.rollback()
+        flash("This Paybill submission was already processed or could not be found.", "error")
+        return redirect(url_for("admin") + "#paybill-verification")
+
+    payment = db.session.get(ManualPayment, payment_id)
+    if action == "reject":
+        db.session.commit()
+        flash(f"Paybill code {payment.mpesa_code} rejected.", "success")
+        return redirect(url_for("admin") + "#paybill-verification")
+
+    fundi = db.session.get(Fundi, payment.fundi_id)
+    if not fundi:
+        db.session.rollback()
+        abort(404)
+    fundi.credits += payment.credits_requested
+    result_message = (
+        f"Approved {payment.mpesa_code}; {payment.credits_requested} credit(s) added to "
+        f"{fundi.fundi_name or fundi.phone}."
+    )
+
+    if payment.lead_id:
+        lead = db.session.get(Lead, payment.lead_id)
+        if not fundi.verified:
+            result_message += " The fundi is not verified yet, so the selected job was not unlocked; credits remain available."
+        elif not lead or lead.status != "open":
+            result_message += " The selected job is no longer open; the credits remain on the fundi account."
+        elif Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
+            result_message += " The fundi already has this contact; all purchased credits remain on the account."
+        elif Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
+            result_message += " All spots for the selected job are taken; the credits remain on the fundi account."
+        else:
+            fundi.credits -= 1
+            db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
+            result_message += f" One credit was used to unlock lead {lead.reference}."
+
+    db.session.commit()
+    flash(result_message, "success")
+    return redirect(url_for("admin") + "#paybill-verification")
 
 
 @app.post("/admin/leads/<int:lead_id>/status")

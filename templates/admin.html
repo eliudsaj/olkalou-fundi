@@ -13,14 +13,56 @@
       <button class="button button-primary w-full" type="submit">Open dashboard</button>
       {% if demo_mode %}<button class="button button-light w-full" type="button" data-demo-login="admin">Quick demo admin login</button>{% endif %}
     </form>
-    {% if demo_mode %}<p class="test-credentials mt-4">Demo admin password: <strong>admin1234</strong><br>Demo access is read-only.</p>{% endif %}
+    {% if demo_mode %}<p class="test-credentials mt-4">Demo admin password: <strong>admin1234</strong><br>Quick demo access is read-only. Use the private admin password to manage payments.</p>{% endif %}
   </div>
 {% else %}
   <div class="flex items-end justify-between gap-4">
     <div><p class="section-kicker">OL KALOU OPERATIONS</p><h1 class="page-title mt-1">Admin dashboard</h1></div>
     <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="logout"><button class="button button-light" type="submit">Log out</button></form>
   </div>
-  {% if is_demo_admin %}<div class="notice demo-mode-banner mt-5">Read-only demo dashboard. Customer numbers are masked and management actions are disabled.</div>{% endif %}
+  {% if is_demo_admin or not allow_admin_actions %}<div class="notice demo-mode-banner mt-5">Read-only dashboard. Customer numbers are masked and management actions are disabled.</div>
+  {% elif demo_mode %}<div class="notice demo-mode-banner mt-5">Demo mode is active for visitors. You are signed in with admin access and can verify real Paybill submissions.</div>{% endif %}
+
+  {% if not is_demo_admin and allow_admin_actions %}
+  <section id="paybill-verification" class="paybill-admin-section mt-6">
+    <div class="section-title-row">
+      <div>
+        <p class="section-kicker">MANUAL SAFARICOM RECEIPT REVIEW</p>
+        <h2 class="section-title">Pending M-Pesa Paybill Confirmations</h2>
+      </div>
+      <span class="status-pill status-pending">{{ pending_paybill_payments|length }} pending</span>
+    </div>
+    <div class="table-wrap mt-4">
+      <table class="paybill-admin-table">
+        <thead><tr><th>M-Pesa code</th><th>Fundi</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Review</th></tr></thead>
+        <tbody>
+        {% for payment in pending_paybill_payments %}
+          <tr>
+            <td><strong class="transaction-code">{{ payment.mpesa_code }}</strong></td>
+            <td><strong>{{ payment.fundi.fundi_name or "Name not provided" }}</strong><small>{{ payment.fundi.phone }}</small></td>
+            <td>KES {{ payment.amount_kes }}<small>{{ payment.credits_requested }} {{ "credit" if payment.credits_requested == 1 else "credits" }}{% if payment.lead_id %} · Job #{{ payment.lead_id }}{% endif %}</small></td>
+            <td>{{ payment.sender_phone }}</td>
+            <td>{{ payment.created_at.strftime("%d %b %Y, %H:%M") }}</td>
+            <td class="actions-cell paybill-review-actions">
+              <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='approve') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="table-action" type="submit">Approve &amp; Credit Fundi</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='reject') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="table-action danger" type="submit">Reject</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="empty-cell">No pending Paybill codes to verify.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="field-hint mt-2">Match each code and amount against the Safaricom Paybill statement before approving.</p>
+  </section>
+  {% endif %}
 
   <div class="admin-kpis mt-7">
     <article class="stat-card trade-stat"><span>VTC trades active</span><strong>{{ stats.trades }}</strong><small>Local skill categories</small></article>
@@ -52,11 +94,11 @@
       {% for lead in leads %}
         <tr>
           <td><strong>{{ lead.category }}</strong><small>{{ lead.sub_service }} · {{ lead.area }} · {{ lead.urgency }}</small><small>{{ lead.description }}</small><small>Ref {{ lead.reference }}</small></td>
-          <td>{{ lead.customer_name }}<small>{{ mask_phone(lead.customer_phone) if is_demo_admin else lead.customer_phone }}</small></td>
+          <td>{{ lead.customer_name }}<small>{{ mask_phone(lead.customer_phone) if (is_demo_admin or not allow_admin_actions) else lead.customer_phone }}</small></td>
           <td><span class="status-pill status-{{ lead.status }}">{{ lead.status|title }}</span></td>
           <td>{{ lead.unlocks|length }} / 3</td>
           <td class="actions-cell">
-            {% if is_demo_admin %}<span class="muted">Read-only demo</span>{% else %}
+            {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
               <form method="post" action="{{ url_for('admin_lead_status', lead_id=lead.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <select name="status" aria-label="Lead status">{% for status in ["open", "closed", "completed"] %}<option value="{{ status }}" {% if lead.status == status %}selected{% endif %}>{{ status|title }}</option>{% endfor %}</select>
@@ -85,14 +127,14 @@
           <td>{{ fundi.zones|join(", ") or "Zones not selected" }}</td>
           <td>{{ fundi.credits }}</td>
           <td>
-            {% if is_demo_admin %}<span class="muted">Read-only demo</span>{% else %}
+            {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
               <form method="post" action="{{ url_for('admin_verify_fundi', fundi_id=fundi.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="verified" value="{{ 'false' if fundi.verified else 'true' }}">
                 <button class="table-action {{ 'danger' if fundi.verified else '' }}" type="submit">{{ "Remove verification" if fundi.verified else "Verify provider" }}</button>
               </form>
             {% endif %}
           </td>
-          <td>{% if is_demo_admin %}<span class="muted">Read-only demo</span>{% else %}<form class="inline-form" method="post" action="{{ url_for('admin_add_credits', fundi_id=fundi.id) }}">
+          <td>{% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}<form class="inline-form" method="post" action="{{ url_for('admin_add_credits', fundi_id=fundi.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="number" name="credits" min="1" max="100" value="1" aria-label="Number of bonus credits">
             <button class="table-action" type="submit">Add</button>
           </form>{% endif %}</td>

@@ -258,6 +258,19 @@
     }
   });
 
+  document.querySelectorAll("[data-copy-value]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const feedback = document.getElementById(button.dataset.copyStatus);
+      if (!feedback) return;
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyValue);
+        feedback.textContent = "Copied";
+      } catch (error) {
+        feedback.textContent = "Copy unavailable";
+      }
+    });
+  });
+
   document.querySelectorAll("[data-copy-target]").forEach((button) => {
     button.addEventListener("click", async () => {
       const caption = document.getElementById(button.dataset.copyTarget);

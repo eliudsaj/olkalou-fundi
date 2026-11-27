@@ -27,6 +27,14 @@ Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The fundi and 
 
 The customer landing page uses one responsive Unsplash WebP hero and four small WebP trade thumbnails loaded remotely; the eleven service-category icons remain inline SVG. No photos or front-end framework files are bundled in the project. The existing SQLAlchemy, Flask-WTF, and PostgreSQL driver dependencies are retained because the application uses them for database support, CSRF protection, and Render PostgreSQL deployments.
 
+## Tests
+
+Run the isolated Paybill workflow tests with:
+
+```bash
+venv/bin/python -m unittest discover -s tests -v
+```
+
 ## VTC service catalog
 
 Customers can choose a trade and a specific service from an 11-category catalog with inline SVG icons and category taglines:
@@ -54,6 +62,12 @@ The shared page layout includes Open Graph and Twitter Card metadata with the co
 ## IntaSend M-Pesa
 
 To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=false`, then provide real `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`, a public HTTPS `BASE_URL` (or use Render's `RENDER_EXTERNAL_URL`), a unique `SECRET_KEY` (at least 32 characters), and a unique `ADMIN_PASSWORD` (at least 12 characters). The app requests an STK Push and checks the payment status with IntaSend before revealing the customer’s number. `DEMO_MODE=true` keeps the public demo login available; demo admin sessions are read-only and customer numbers are masked. Use a private, strong `ADMIN_PASSWORD` for full admin access.
+
+## Manual M-Pesa Paybill
+
+Fundis can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the fundi portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. A fundi may optionally attach an available job; after approval, one purchased credit unlocks that job if the fundi is verified and a spot remains. Any unused credits stay in the fundi's balance.
+
+Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the fundi's submission.
 
 Configure this callback URL in your IntaSend integration:
 
