@@ -3,9 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Find VTC-trained fundis and trusted local services in Ol Kalou, Nyandarua.">
+  <meta name="description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#0d6b4c">
+  <link rel="canonical" href="{{ request.url_root.rstrip('/') }}{{ request.path }}">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_KE">
+  <meta property="og:site_name" content="Ol Kalou Fundi &amp; Services">
+  <meta property="og:title" content="Ol Kalou Fundi &amp; Services — Trusted VTC Artisans Near You">
+  <meta property="og:description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
+  <meta property="og:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
+  <meta property="og:image:secure_url" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
+  <meta property="og:image:type" content="image/webp">
+  <meta property="og:image:alt" content="Tradespeople working at a construction site">
+  <meta property="og:image:width" content="900">
+  <meta property="og:image:height" content="700">
+  <meta property="og:url" content="{{ request.url_root.rstrip('/') }}{{ request.path }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ol Kalou Fundi &amp; Services — Trusted VTC Artisans Near You">
+  <meta name="twitter:description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
+  <meta name="twitter:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
+  <meta name="twitter:image:alt" content="Tradespeople working at a construction site">
   <title>{% block title %}Ol Kalou Fundi &amp; Services{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -38,7 +56,10 @@
   <footer class="site-footer">
     <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
       <span>Local skills. Trusted connections. Right here in Ol Kalou.</span>
-      <a href="{{ url_for('home') }}">Browse local services</a>
+      <div class="flex flex-wrap gap-4">
+        <a href="{{ url_for('home') }}">Browse local services</a>
+        <a href="{{ url_for('promo') }}">Share &amp; Promote</a>
+      </div>
     </div>
   </footer>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>

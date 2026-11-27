@@ -47,6 +47,10 @@ Fundi profiles support multiple trades, NITA/VTC credentials and institutions, a
 
 The admin dashboard includes provider verification and lead management, summary cards, and an indicative local trade-demand breakdown. The displayed percentages are static example analytics, not calculated from live lead volume.
 
+## Social promotion
+
+The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, WhatsApp share links, and a 1080 × 1080 PNG flyer rendered and downloaded with the browser's built-in Canvas API. The promo copy and flyer use `PUBLIC_SITE_URL`, which defaults to `https://olkalou-fundis.elysee.co.ke`.
+
 ## IntaSend M-Pesa
 
 To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=false`, then provide real `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`, a public HTTPS `BASE_URL` (or use Render's `RENDER_EXTERNAL_URL`), a unique `SECRET_KEY` (at least 32 characters), and a unique `ADMIN_PASSWORD` (at least 12 characters). The app requests an STK Push and checks the payment status with IntaSend before revealing the customer’s number. `DEMO_MODE=true` keeps the public demo login available; demo admin sessions are read-only and customer numbers are masked. Use a private, strong `ADMIN_PASSWORD` for full admin access.

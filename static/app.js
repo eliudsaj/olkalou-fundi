@@ -258,5 +258,103 @@
     }
   });
 
+  document.querySelectorAll("[data-copy-target]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const caption = document.getElementById(button.dataset.copyTarget);
+      const feedback = document.getElementById(button.dataset.copyStatus);
+      if (!caption || !feedback) return;
+      try {
+        await navigator.clipboard.writeText(caption.textContent.trim());
+        feedback.textContent = "Caption copied. Paste it into your post or group.";
+      } catch (error) {
+        feedback.textContent = "Copy is unavailable here. Select the caption above to copy it.";
+      }
+    });
+  });
+
+  const promoCanvas = document.getElementById("promo-flyer");
+  const flyerStatus = document.getElementById("flyer-download-status");
+  const flyerContext = promoCanvas?.getContext("2d");
+  if (promoCanvas && flyerContext) {
+    const drawFlyer = () => {
+      const context = flyerContext;
+      const domain = promoCanvas.dataset.domain || "olkalou-fundis.elysee.co.ke";
+      context.fillStyle = "#f8f6ef";
+      context.fillRect(0, 0, 1080, 1080);
+      context.fillStyle = "#0d6b4c";
+      context.fillRect(0, 0, 1080, 390);
+      context.fillStyle = "#e9b64d";
+      context.fillRect(0, 0, 1080, 18);
+
+      context.beginPath();
+      context.arc(540, 116, 55, 0, Math.PI * 2);
+      context.fillStyle = "#f2bc50";
+      context.fill();
+      context.fillStyle = "#12422f";
+      context.font = "800 34px Arial, sans-serif";
+      context.textAlign = "center";
+      context.fillText("OK", 540, 128);
+
+      context.fillStyle = "#ffffff";
+      context.font = "800 72px Arial, sans-serif";
+      context.fillText("Ol Kalou", 540, 232);
+      context.font = "800 31px Arial, sans-serif";
+      context.fillText("FUNDI & SERVICES", 540, 284);
+      context.fillStyle = "#f5d68e";
+      context.font = "700 27px Arial, sans-serif";
+      context.fillText("TRUSTED VTC ARTISANS NEAR YOU", 540, 342);
+
+      context.fillStyle = "#203d30";
+      context.font = "800 37px Arial, sans-serif";
+      context.fillText("Skilled hands. Work done with care.", 540, 476);
+      context.fillStyle = "#69776e";
+      context.font = "500 27px Arial, sans-serif";
+      context.fillText("Get connected with a local professional in minutes.", 540, 526);
+
+      context.fillStyle = "#e8f3eb";
+      context.fillRect(100, 570, 880, 165);
+      context.fillStyle = "#176b4c";
+      context.font = "800 28px Arial, sans-serif";
+      context.fillText("PLUMBING  ·  ELECTRICAL & SOLAR  ·  WELDING", 540, 632);
+      context.fillText("MECHANICS  ·  TAILORING  ·  FARM SUPPORT", 540, 683);
+
+      context.fillStyle = "#6d7b72";
+      context.font = "600 25px Arial, sans-serif";
+      context.fillText("Post a job or join the local fundi network", 540, 795);
+      context.fillStyle = "#084d38";
+      context.fillRect(0, 835, 1080, 245);
+      context.fillStyle = "#ffffff";
+      context.font = "800 29px Arial, sans-serif";
+      context.fillText("LOCAL SKILLS. TRUSTED CONNECTIONS.", 540, 902);
+      context.fillStyle = "#f2bc50";
+      context.font = "800 43px Arial, sans-serif";
+      context.fillText(domain, 540, 976);
+      context.fillStyle = "#d9e8dd";
+      context.font = "600 23px Arial, sans-serif";
+      context.fillText("OL KALOU  ·  NYANDARUA", 540, 1024);
+    };
+
+    drawFlyer();
+    document.getElementById("download-promo-flyer")?.addEventListener("click", () => {
+      promoCanvas.toBlob((blob) => {
+        if (!blob) {
+          flyerStatus.textContent = "The flyer could not be created. Please try again.";
+          return;
+        }
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = "ol-kalou-fundi-promo.png";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        flyerStatus.textContent = "Your 1080 × 1080 PNG flyer is downloading.";
+      }, "image/png");
+    });
+  } else if (promoCanvas && flyerStatus) {
+    flyerStatus.textContent = "Canvas is unavailable in this browser.";
+  }
+
   loadLeads();
 })();

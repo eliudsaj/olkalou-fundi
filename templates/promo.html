@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Share &amp; promote | Ol Kalou Fundi &amp; Services{% endblock %}
+{% block content %}
+<section class="promo-page mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+  <div class="promo-intro">
+    <p class="section-kicker">LOCAL SKILLS, SHARED LOCALLY</p>
+    <h1 class="page-title mt-2">Your Ol Kalou promo kit.</h1>
+    <p class="muted mt-3 max-w-2xl">Copy a ready-to-post caption or download a crisp flyer for WhatsApp Status, Facebook, Instagram, X, and TikTok.</p>
+  </div>
+
+  <div class="promo-caption-grid mt-7">
+    {% for caption in promo_captions %}
+    <article class="promo-caption-card">
+      <div class="promo-card-heading">
+        <span class="promo-number">0{{ loop.index }}</span>
+        <div>
+          <p class="section-kicker">{{ caption.audience }}</p>
+          <h2>{{ caption.title }}</h2>
+        </div>
+      </div>
+      <p class="promo-caption-text" id="promo-caption-{{ loop.index }}">{{ caption.text }}</p>
+      <div class="promo-actions">
+        <button class="button button-outline" type="button" data-copy-target="promo-caption-{{ loop.index }}" data-copy-status="promo-status-{{ loop.index }}">Copy text</button>
+        <a class="button button-whatsapp" href="https://wa.me/?text={{ caption.text|urlencode }}" target="_blank" rel="noopener noreferrer">Share to WhatsApp</a>
+      </div>
+      <p class="promo-feedback" id="promo-status-{{ loop.index }}" aria-live="polite"></p>
+    </article>
+    {% endfor %}
+  </div>
+
+  <section class="promo-flyer-card mt-7" aria-labelledby="flyer-title">
+    <div class="promo-flyer-copy">
+      <p class="section-kicker">A SHAREABLE SQUARE, READY TO GO</p>
+      <h2 id="flyer-title">Download the promo flyer</h2>
+      <p class="muted mt-2">A sharp, branded 1080 × 1080 PNG made right here in your browser—no extra apps or libraries.</p>
+      <button id="download-promo-flyer" class="button button-primary mt-5" type="button">Download flyer PNG <span aria-hidden="true">↓</span></button>
+      <p class="flyer-file-note">Sized for WhatsApp Status, Facebook, and Instagram.</p>
+      <p id="flyer-download-status" class="promo-feedback" aria-live="polite"></p>
+    </div>
+    <div class="promo-flyer-preview">
+      <canvas
+        id="promo-flyer"
+        class="promo-flyer-canvas"
+        width="1080"
+        height="1080"
+        data-domain="{{ promo_domain }}"
+        role="img"
+        aria-label="Ol Kalou Fundi and Services square promotional flyer">
+        Ol Kalou Fundi &amp; Services: trusted local VTC artisans in Ol Kalou.
+      </canvas>
+    </div>
+  </section>
+</section>
+{% endblock %}

@@ -61,6 +61,9 @@ app.config["INTASEND_SECRET_KEY"] = os.getenv("INTASEND_SECRET_KEY", "")
 app.config["BASE_URL"] = os.getenv(
     "BASE_URL", os.getenv("RENDER_EXTERNAL_URL", "http://127.0.0.1:5000")
 ).rstrip("/")
+app.config["PUBLIC_SITE_URL"] = os.getenv(
+    "PUBLIC_SITE_URL", "https://olkalou-fundis.elysee.co.ke"
+).rstrip("/")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = app.config["BASE_URL"].startswith("https://")
@@ -366,6 +369,48 @@ def unlock_lead(fundi, lead, payment=None):
 def home():
     return render_template(
         "home.html", category_catalog=CATEGORY_CATALOG, areas=AREAS, urgencies=URGENCIES
+    )
+
+
+@app.get("/promo")
+def promo():
+    site_url = app.config["PUBLIC_SITE_URL"]
+    captions = [
+        {
+            "title": "For Ol Kalou Homeowners & Farmers",
+            "audience": "WhatsApp groups · Facebook",
+            "text": (
+                "Ol Kalou homeowners and farmers: Need a trusted plumber, electrician, "
+                "welder, mechanic, or rider? Find verified local VTC fundis for home "
+                "repairs, farm projects, transport, and more. Post your job in minutes "
+                f"and get connected: {site_url}"
+            ),
+        },
+        {
+            "title": "For VTC Graduates & Local Fundis",
+            "audience": "Recruiting local artisans",
+            "text": (
+                "Are you a VTC graduate or skilled fundi in Ol Kalou? Join Ol Kalou "
+                "Fundi & Services to showcase your trade and reach nearby customers. "
+                "Graduates from Ol Kalou VTC, Rurii VTC, Kaimbaga VTC, and beyond are "
+                "welcome. New fundis can get 2 free trial credits after verification. "
+                f"Create your profile: {site_url}/fundis"
+            ),
+        },
+        {
+            "title": "Short Status / TikTok / X Teaser",
+            "audience": "Short-form social post",
+            "text": (
+                "Ol Kalou, your next trusted fundi is a few taps away! Find local "
+                "plumbers, electricians, welders, mechanics and more. Book in minutes: "
+                f"{site_url} #OlKalou #Nyandarua #VTCKenya #SupportLocalFundis"
+            ),
+        },
+    ]
+    return render_template(
+        "promo.html",
+        promo_captions=captions,
+        promo_domain=site_url.removeprefix("https://").removeprefix("http://"),
     )
 
 
