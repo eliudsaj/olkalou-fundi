@@ -81,7 +81,7 @@ Optional ad network settings are `ADSENSE_CLIENT_ID` (for example `ca-pub-123456
 
 ## IntaSend M-Pesa
 
-To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=false`, then provide real `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`, a public HTTPS `BASE_URL` (or use Render's `RENDER_EXTERNAL_URL`), a unique `SECRET_KEY` (at least 32 characters), and a unique `ADMIN_PASSWORD` (at least 12 characters). The app requests an STK Push and checks the payment status with IntaSend before revealing the customer’s number. `DEMO_MODE=true` keeps the public demo login available; demo admin sessions are read-only and customer numbers are masked. Use a private, strong `ADMIN_PASSWORD` for full admin access.
+To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=false`, then provide real `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`, a public HTTPS `BASE_URL` (defaults to `https://kazipro.elysee.co.ke`), a unique `SECRET_KEY` (at least 32 characters), and a unique `ADMIN_PASSWORD` (at least 12 characters). The app requests an STK Push and checks the payment status with IntaSend before revealing the customer’s number. `DEMO_MODE=true` keeps the public demo login available; demo admin sessions are read-only and customer numbers are masked. Use a private, strong `ADMIN_PASSWORD` for full admin access.
 
 ## Manual M-Pesa Paybill
 
@@ -103,7 +103,7 @@ Never deploy the local `.env` defaults or commit `.env` to source control. Use R
 2. Render reads [`render.yaml`](./render.yaml), creating the `olkalou-fundi` free Python web service with the configured build/start commands and health check.
 3. The Blueprint generates unique `SECRET_KEY` and `ADMIN_PASSWORD` values instead of committing credentials to the repository. Find the generated admin password in the Render service's environment settings. The one-click demo admin login remains read-only.
 4. The Blueprint enables `DEMO_MODE` and `INTASEND_TEST_MODE` for the public demo and sets `PYTHON_VERSION=3.10.14`. Keep IntaSend credentials unset unless you intend to accept real payments.
-5. Render supplies `RENDER_EXTERNAL_URL`; the app uses it for secure cookies and payment callbacks unless you override `BASE_URL`.
+5. `BASE_URL` and `PUBLIC_SITE_URL` default to `https://kazipro.elysee.co.ke`; set them explicitly in Render if the public domain changes. `BASE_URL` is used for payment callbacks and secure-cookie configuration.
 6. Free web-service storage is ephemeral, so its SQLite database can reset on restart or redeploy. For persistent customer leads, attach PostgreSQL and set `DATABASE_URL` to its connection string. The app normalizes PostgreSQL URLs to SQLAlchemy's Psycopg 3 driver, preserves supported options such as `sslmode=require`, and uses connection health/recycle settings for Neon.
 7. Tables and any missing profile columns initialize automatically; six reference-keyed demo leads are seeded when missing without deleting existing customer data.
 

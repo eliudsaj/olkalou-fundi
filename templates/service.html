@@ -1,13 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ seo_title }}{% endblock %}
-{% block meta_description %}{{ seo_description }}{% endblock %}
-{% block og_title %}{{ seo_title }}{% endblock %}
-{% block og_description %}{{ seo_description }}{% endblock %}
-{% block twitter_title %}{{ seo_title }}{% endblock %}
-{% block twitter_description %}{{ seo_description }}{% endblock %}
-{% block structured_data %}
-  <script type="application/ld+json">{{ local_business_schema|tojson }}</script>
-{% endblock %}
+{% block title %}{{ seo_meta.title }}{% endblock %}
 {% block content %}
 <section class="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
   <div class="service-seo-card">

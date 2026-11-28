@@ -3,6 +3,7 @@ import os
 import re
 import tempfile
 import unittest
+from html import unescape
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -607,7 +608,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             response.data,
         )
         self.assertIn(
-            b'content="KaziPro \xe2\x80\x94 Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua"',
+            b'content="KaziPro Promo Kit | Ol Kalou &amp; Nyandarua Services"',
             response.data,
         )
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
@@ -847,28 +848,75 @@ class PaybillWorkflowTests(unittest.TestCase):
             11,
         )
 
+        route_paths = ["/", "/directory", "/track", "/promo"] + [
+            f"/services/{slug}" for slug in TRADE_BY_SLUG
+        ]
+        ward_names = (
+            "Ol Kalou Town",
+            "Rurii",
+            "Passenga",
+            "Gichungo",
+            "Captain",
+            "Kaimbaga",
+            "Mirangine",
+        )
+        titles = set()
+        for path in route_paths:
+            response = client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            title_match = re.search(rb"<title>(.*?)</title>", response.data, re.S)
+            description_match = re.search(
+                rb'<meta name="description" content="([^"]*)"', response.data
+            )
+            canonical_match = re.search(
+                rb'<link rel="canonical" href="([^"]*)"', response.data
+            )
+            schema_match = re.search(
+                rb'<script type="application/ld\+json">(.*?)</script>',
+                response.data,
+                re.S,
+            )
+            self.assertIsNotNone(title_match, path)
+            self.assertIsNotNone(description_match, path)
+            self.assertIsNotNone(canonical_match, path)
+            self.assertIsNotNone(schema_match, path)
+            title = unescape(title_match.group(1).decode())
+            description = unescape(description_match.group(1).decode())
+            canonical = unescape(canonical_match.group(1).decode())
+            self.assertNotIn(title, titles, f"Duplicate title on {path}")
+            titles.add(title)
+            self.assertGreaterEqual(len(description), 140, path)
+            self.assertLessEqual(len(description), 155, path)
+            self.assertIn("Ol Kalou & Nyandarua", description, path)
+            for ward in ward_names:
+                self.assertIn(ward, description, path)
+            expected_canonical = (
+                "https://kazipro.elysee.co.ke/"
+                if path == "/"
+                else f"https://kazipro.elysee.co.ke{path}"
+            )
+            self.assertEqual(canonical, expected_canonical)
+            schema = json.loads(schema_match.group(1))
+            self.assertEqual(schema["@context"], "https://schema.org")
+            schema_types = {item["@type"] for item in schema["@graph"]}
+            self.assertTrue({"LocalBusiness", "Service"}.issubset(schema_types))
+            service_schema = next(
+                item for item in schema["@graph"] if item["@type"] == "Service"
+            )
+            self.assertEqual(service_schema["description"], description)
+            self.assertEqual(service_schema["url"], canonical)
+
         trade = "Plumbing & Pipe Fitting"
         trade_slug = next(slug for slug, value in TRADE_BY_SLUG.items() if value == trade)
         landing = client.get(f"/services/{trade_slug}")
-        self.assertEqual(landing.status_code, 200)
         self.assertIn(
             b"Plumbing &amp; Pipe Fitting in Ol Kalou &amp; Nyandarua \xe2\x80\x94 KaziPro",
             landing.data,
         )
-        self.assertIn(b'name="description" content="Find trusted VTC-trained', landing.data)
         self.assertIn(
             b'href="/?category=Plumbing+%26+Pipe+Fitting#booking-form"',
             landing.data,
         )
-        schema_match = re.search(
-            rb'<script type="application/ld\+json">(.*?)</script>',
-            landing.data,
-            re.S,
-        )
-        self.assertIsNotNone(schema_match)
-        schema = json.loads(schema_match.group(1))
-        self.assertEqual(schema["@type"], "LocalBusiness")
-        self.assertEqual(schema["areaServed"][0]["name"], "Ol Kalou")
         self.assertEqual(client.get("/services/not-a-real-trade").status_code, 404)
 
     def test_printable_poster_renders_all_trades_and_qr_target(self):

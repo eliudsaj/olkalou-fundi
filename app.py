@@ -141,8 +141,7 @@ app.config["ADMIN_PASSWORD"] = os.getenv("ADMIN_PASSWORD", "admin1234")
 app.config["INTASEND_PUBLISHABLE_KEY"] = os.getenv("INTASEND_PUBLISHABLE_KEY", "")
 app.config["INTASEND_SECRET_KEY"] = os.getenv("INTASEND_SECRET_KEY", "")
 app.config["BASE_URL"] = os.getenv(
-    "BASE_URL",
-    os.getenv("RENDER_EXTERNAL_URL", "https://kazipro.elysee.co.ke"),
+    "BASE_URL", "https://kazipro.elysee.co.ke"
 ).rstrip("/")
 app.config["PUBLIC_SITE_URL"] = os.getenv(
     "PUBLIC_SITE_URL", "https://kazipro.elysee.co.ke"
@@ -257,6 +256,25 @@ SERVICE_ZONES = [
     "Kaimbaga",
     "Mirangine",
 ]
+SEO_WARD_LIST = ", ".join(SERVICE_ZONES)
+SEO_PAGE_META = {
+    "home": (
+        "Book a Trusted Fundi in Ol Kalou & Nyandarua | KaziPro",
+        "Book trusted VTC fundis in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Connect locally today.",
+    ),
+    "directory": (
+        "Verified VTC Fundis Near You | KaziPro Ol Kalou & Nyandarua",
+        "Browse verified VTC fundis in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Compare local trades.",
+    ),
+    "track": (
+        "Track Your Fundi Booking | KaziPro Ol Kalou & Nyandarua",
+        "Track your KaziPro booking in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Check job updates.",
+    ),
+    "promo": (
+        "KaziPro Promo Kit | Ol Kalou & Nyandarua Services",
+        "Share KaziPro across Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Promote trusted local skills.",
+    ),
+}
 AREAS = SERVICE_ZONES + ["Kwa Haraka", "Kasuku", "Boiman", "Silibwet", "Other"]
 URGENCIES = ["Emergency (Within 2 Hours)", "Today", "Within 24 Hours", "Flexible"]
 PHONE_RE = re.compile(r"^(?:07|01)\d{8}$")
@@ -448,6 +466,85 @@ class SponsorAd(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 
+def build_seo_metadata():
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    canonical_url = f"{site_url}/" if request.path == "/" else f"{site_url}{request.path}"
+    trade = None
+
+    if request.endpoint == "trade_service_page":
+        trade = TRADE_BY_SLUG.get((request.view_args or {}).get("trade_slug", ""))
+        if trade:
+            title = f"{trade} in Ol Kalou & Nyandarua — KaziPro"
+            description = (
+                f"Find {trade} in Ol Kalou & Nyandarua: {SEO_WARD_LIST}. "
+                "Book with KaziPro."
+            )
+            if len(description) > 155:
+                description = (
+                    f"Find {trade} in Ol Kalou & Nyandarua: {SEO_WARD_LIST}. "
+                    "Book now."
+                )
+        else:
+            title, description = (
+                "Trusted Local Services | KaziPro",
+                "Find trusted VTC fundis serving Ol Kalou & Nyandarua with KaziPro.",
+            )
+    else:
+        title, description = SEO_PAGE_META.get(
+            request.endpoint,
+            (
+                "KaziPro — Trusted VTC Fundis & Services in Ol Kalou & Nyandarua",
+                "Connect with trusted VTC fundis and local services across Ol Kalou and Nyandarua on KaziPro.",
+            ),
+        )
+
+    areas_served = [
+        {"@type": "Place", "name": area}
+        for area in SERVICE_ZONES
+    ]
+    business_id = f"{site_url}/#localbusiness"
+    business = {
+        "@type": "LocalBusiness",
+        "@id": business_id,
+        "name": "KaziPro — Trusted VTC Fundis & Services",
+        "description": (
+            "KaziPro connects customers with trusted VTC-trained fundis and local "
+            "service providers in Ol Kalou and Nyandarua County."
+        ),
+        "url": f"{site_url}/",
+        "image": (
+            "https://images.unsplash.com/"
+            "photo-1504307651254-35680f356dfd?w=900&q=70&fm=webp"
+        ),
+        "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Ol Kalou",
+            "addressRegion": "Nyandarua County",
+            "addressCountry": "KE",
+        },
+        "areaServed": areas_served,
+    }
+    service = {
+        "@type": "Service",
+        "@id": f"{canonical_url}#service",
+        "name": f"{trade} in Ol Kalou & Nyandarua" if trade else title,
+        "serviceType": trade or "Local VTC fundi booking and connection",
+        "description": description,
+        "url": canonical_url,
+        "provider": {"@id": business_id},
+        "areaServed": areas_served,
+    }
+    return {
+        "title": title,
+        "description": description,
+        "canonical": canonical_url,
+        "structured_data": {
+            "@context": "https://schema.org",
+            "@graph": [business, service],
+        },
+    }
+
+
 @app.context_processor
 def inject_template_values():
     return {
@@ -460,6 +557,7 @@ def inject_template_values():
         "adsense_client_id": app.config["ADSENSE_CLIENT_ID"],
         "adsense_slot_id": app.config["ADSENSE_SLOT_ID"],
         "custom_ad_script": app.config["CUSTOM_AD_SCRIPT"],
+        "seo_meta": build_seo_metadata(),
     }
 
 
@@ -721,41 +819,11 @@ def trade_service_page(trade_slug):
     trade = TRADE_BY_SLUG.get(trade_slug)
     if not trade:
         abort(404)
-    description = (
-        f"Find trusted VTC-trained {trade} fundis serving Ol Kalou and Nyandarua. "
-        "Describe your job and connect with a local service provider on KaziPro."
-    )
-    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
-    page_url = f"{site_url}{request.path}"
     return render_template(
         "service.html",
         trade=trade,
         trade_details=CATEGORY_BY_NAME[trade],
-        seo_title=f"{trade} in Ol Kalou & Nyandarua — KaziPro",
-        seo_description=description,
         booking_url=url_for("home", category=trade) + "#booking-form",
-        local_business_schema={
-            "@context": "https://schema.org",
-            "@type": "LocalBusiness",
-            "name": f"KaziPro — {trade} in Ol Kalou & Nyandarua",
-            "description": description,
-            "url": page_url,
-            "image": (
-                "https://images.unsplash.com/"
-                "photo-1504307651254-35680f356dfd?w=900&q=70&fm=webp"
-            ),
-            "areaServed": [
-                {"@type": "City", "name": "Ol Kalou"},
-                {"@type": "AdministrativeArea", "name": "Nyandarua County"},
-            ],
-            "address": {
-                "@type": "PostalAddress",
-                "addressLocality": "Ol Kalou",
-                "addressRegion": "Nyandarua County",
-                "addressCountry": "KE",
-            },
-            "knowsAbout": [trade, "VTC-trained local services"],
-        },
     )
 
 
