@@ -807,6 +807,11 @@ class PaybillWorkflowTests(unittest.TestCase):
     def test_local_seo_routes_sitemap_and_trade_landing_pages(self):
         client = app.test_client()
         self.assertEqual(app.config["PUBLIC_SITE_URL"], "https://kazipro.elysee.co.ke")
+        homepage = client.get("/")
+        self.assertIn(
+            b'<meta name="google-site-verification" content="Dqy_bLd05YLoVEz-P7m29TdbOZqxJZtIxXHviqWp3T4">',
+            homepage.data,
+        )
 
         robots = client.get("/robots.txt")
         self.assertEqual(robots.status_code, 200)
