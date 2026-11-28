@@ -82,8 +82,13 @@
           </select>
         </label>
         <label class="field-label">County / town / ward
-          <input name="area" type="text" list="kenya-locations" maxlength="120" placeholder="e.g. Ol Kalou Town, Rurii, Nyahururu" autocomplete="address-level2" required>
+          <div class="location-input-row">
+            <input id="booking-area" name="area" type="text" list="kenya-locations" maxlength="120" placeholder="e.g. Ol Kalou Town, Rurii, Nyahururu" autocomplete="address-level2" required>
+            <button class="button button-outline location-button" type="button" data-use-my-location data-location-target="booking-area" data-location-status="booking-location-status">📍 Use My Location</button>
+          </div>
           <span class="field-hint">Choose a local suggestion or type your area in Ol Kalou or Nyandarua.</span>
+          <span class="field-hint">GPS address data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.</span>
+          <span id="booking-location-status" class="field-hint location-status" aria-live="polite"></span>
         </label>
         <label class="field-label">When do you need help?
           <select name="urgency" required>
@@ -139,7 +144,12 @@
         </select>
       </label>
       <label class="field-label">County / town / ward
-        <input name="ward" type="text" list="callback-locations" maxlength="120" placeholder="e.g. Ol Kalou Town, Rurii, Nyahururu" autocomplete="address-level2" required>
+        <div class="location-input-row">
+          <input id="callback-ward" name="ward" type="text" list="callback-locations" maxlength="120" placeholder="e.g. Ol Kalou Town, Rurii, Nyahururu" autocomplete="address-level2" required>
+          <button class="button button-outline location-button" type="button" data-use-my-location data-location-target="callback-ward" data-location-status="callback-location-status">📍 Use My Location</button>
+        </div>
+        <span class="field-hint">GPS address data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.</span>
+        <span id="callback-location-status" class="field-hint location-status" aria-live="polite"></span>
       </label>
       <datalist id="callback-locations">{% for area in areas %}<option value="{{ area }}">{% endfor %}</datalist>
       <button class="button button-primary callback-submit" type="submit">Request a quick call</button>
@@ -152,4 +162,70 @@
   <div class="feature-card"><span class="feature-icon">02</span><h3>Local artisans review it</h3><p>Verified VTC and site-trained artisans serving Ol Kalou and Nyandarua can see your job and decide if they’re a good fit.</p></div>
   <div class="feature-card"><span class="feature-icon">03</span><h3>Get connected directly</h3><p>When an artisan unlocks your job, they can call or WhatsApp you.</p></div>
 </section>
+
+<section id="reviews" class="customer-reviews-section mx-auto max-w-6xl px-4 pb-14 sm:px-6" aria-labelledby="reviews-title">
+  <div class="reviews-heading">
+    <div>
+      <p class="section-kicker">LOCAL EXPERIENCES</p>
+      <h2 id="reviews-title" class="section-title">Verified Customer &amp; Google Reviews</h2>
+      {% if review_count %}
+      <p class="review-summary"><span aria-label="{{ review_average }} out of 5 stars">★★★★★</span> {{ review_average }} / 5 · {{ review_count }} approved customer review{{ "" if review_count == 1 else "s" }}</p>
+      {% else %}
+      <p class="muted mt-2 text-sm">Customer reviews appear here after moderation.</p>
+      {% endif %}
+    </div>
+    <div class="review-actions">
+      <a class="button button-outline" href="{{ google_review_url }}" {% if google_review_url.startswith("https://") %}target="_blank" rel="noopener noreferrer"{% endif %}>Rate Us on Google</a>
+      <button id="write-review-button" class="button button-primary" type="button">Write a Review</button>
+    </div>
+  </div>
+  {% if reviews %}
+  <div class="review-grid">
+    {% for review in reviews %}
+    <article class="review-card">
+      <div class="review-stars" aria-label="{{ review.rating }} out of 5 stars">{{ "★" * review.rating }}{{ "☆" * (5 - review.rating) }}</div>
+      <p class="review-comment">{{ review.comment }}</p>
+      <p class="review-attribution"><strong>{{ review.reviewer_name }}</strong><span>{{ review.ward }} · {{ review.trade_name }}</span></p>
+      <time datetime="{{ review.created_at.date().isoformat() }}">{{ review.created_at.strftime("%d %b %Y") }}</time>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="review-empty-state">Be among the first customers to share a review after your KaziPro service request.</div>
+  {% endif %}
+</section>
+
+<dialog id="customer-review-dialog" class="review-dialog" aria-labelledby="review-dialog-title">
+  <div class="review-dialog-heading">
+    <div><p class="section-kicker">SHARE YOUR EXPERIENCE</p><h2 id="review-dialog-title">Write a Review</h2></div>
+    <form method="dialog"><button class="popup-close" type="submit" aria-label="Close review form">×</button></form>
+  </div>
+  <p class="muted mt-2 text-sm">Reviews are shown publicly after KaziPro admin approval. Please don’t include your phone number.</p>
+  <form class="review-form" method="post" action="{{ url_for('submit_customer_review') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field-label">Your name
+      <input name="reviewer_name" maxlength="80" autocomplete="name" required>
+    </label>
+    <label class="field-label">County / town / ward
+      <input name="ward" list="review-locations" maxlength="120" placeholder="e.g. Rurii or Ol Kalou Town" required>
+    </label>
+    <datalist id="review-locations">{% for area in areas %}<option value="{{ area }}">{% endfor %}</datalist>
+    <label class="field-label">Trade
+      <select name="trade_name" required>
+        <option value="">Choose a trade</option>
+        {% for category in category_catalog %}<option value="{{ category.name }}">{{ category.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field-label">Rating
+      <select name="rating" required>
+        <option value="">Choose a rating</option>
+        {% for rating in [5, 4, 3, 2, 1] %}<option value="{{ rating }}">{{ rating }} out of 5 stars</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field-label">Your review
+      <textarea name="comment" rows="4" minlength="10" maxlength="1200" required placeholder="Tell us about the service you received."></textarea>
+    </label>
+    <button class="button button-primary w-full" type="submit">Submit for Approval</button>
+  </form>
+</dialog>
 {% endblock %}

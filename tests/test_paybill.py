@@ -4,11 +4,13 @@ import os
 import re
 import tempfile
 import unittest
-from html import unescape
+from html import escape, unescape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.schema import CreateTable
 
 _test_database = tempfile.TemporaryDirectory(prefix="olkalou-paybill-tests-")
 os.environ.update(
@@ -26,6 +28,7 @@ os.environ.update(
 )
 
 from app import (
+    CustomerReview,
     Fundi,
     Lead,
     MarketingLead,
@@ -87,6 +90,15 @@ class PaybillWorkflowTests(unittest.TestCase):
             app.config["SQLALCHEMY_ENGINE_OPTIONS"],
             {"pool_pre_ping": True, "pool_recycle": 300},
         )
+
+    def test_customer_review_schema_compiles_for_postgresql(self):
+        ddl = str(
+            CreateTable(CustomerReview.__table__).compile(
+                dialect=postgresql.dialect()
+            )
+        )
+        self.assertIn("CREATE TABLE customer_review", ddl)
+        self.assertIn("rating BETWEEN 1 AND 5", ddl)
 
     def test_verified_fundi_directory_filters_and_booking_prefill(self):
         with app.app_context():
@@ -570,7 +582,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v10", service_worker.data)
+        self.assertIn(b"kazipro-static-v11", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
@@ -1291,6 +1303,13 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"Browse Artisans", homepage.data)
         self.assertIn(b"Certified VTC &amp; Site-Trained Artisans in Ol Kalou &amp; Nyandarua", homepage.data)
         self.assertIn(b'id="kenya-locations"', homepage.data)
+        self.assertEqual(app.config["GOOGLE_REVIEW_URL"], "#reviews")
+        self.assertEqual(homepage.data.count(b"data-use-my-location"), 2)
+        app_script_response = client.get("/static/app.js")
+        app_script = app_script_response.get_data(as_text=True)
+        app_script_response.close()
+        self.assertIn("nominatim.openstreetmap.org/reverse", app_script)
+        self.assertIn("error.PERMISSION_DENIED", app_script)
         for area in (
             "Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain",
             "Kaimbaga", "Mirangine", "Engineer", "Nyahururu",
@@ -1320,6 +1339,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             "https://kazipro.elysee.co.ke/promo",
             "https://kazipro.elysee.co.ke/poster",
             "https://kazipro.elysee.co.ke/privacy",
+            "https://kazipro.elysee.co.ke/sitemap",
         }
         expected_urls.update(
             f"https://kazipro.elysee.co.ke/services/{slug}"
@@ -1331,7 +1351,17 @@ class PaybillWorkflowTests(unittest.TestCase):
             11,
         )
 
-        route_paths = ["/", "/directory", "/track", "/promo"] + [
+        html_sitemap = client.get("/sitemap")
+        self.assertEqual(html_sitemap.status_code, 200)
+        for trade in TRADE_BY_SLUG.values():
+            self.assertIn(escape(trade).encode(), html_sitemap.data)
+        for area in (
+            "Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain",
+            "Kaimbaga", "Mirangine", "Engineer", "Nyahururu",
+        ):
+            self.assertIn(area.encode(), html_sitemap.data)
+
+        route_paths = ["/", "/directory", "/track", "/promo", "/sitemap"] + [
             f"/services/{slug}" for slug in TRADE_BY_SLUG
         ]
         titles = set()
@@ -1377,6 +1407,85 @@ class PaybillWorkflowTests(unittest.TestCase):
             )
             self.assertEqual(service_schema["description"], description)
             self.assertEqual(service_schema["url"], canonical)
+
+    def test_customer_reviews_require_approval_and_publish_aggregate_data(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/")
+        submitted = client.post(
+            "/reviews",
+            data={
+                "csrf_token": token,
+                "reviewer_name": "Amina Wanjiku",
+                "ward": "Passenga",
+                "trade_name": "Plumbing & Pipe Fitting",
+                "rating": "5",
+                "comment": "The artisan repaired our water line and explained the work clearly.",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(submitted.status_code, 200)
+        self.assertIn(b"will appear after admin approval", submitted.data)
+        with app.app_context():
+            review = CustomerReview.query.filter_by(reviewer_name="Amina Wanjiku").one()
+            review_id = review.id
+            self.assertFalse(review.is_approved)
+            self.assertFalse(review.is_sample)
+
+        homepage = client.get("/")
+        self.assertNotIn(b"The artisan repaired our water line", homepage.data)
+        schema_match = re.search(
+            rb'<script type="application/ld\+json">(.*?)</script>',
+            homepage.data,
+            re.S,
+        )
+        business_schema = next(
+            item
+            for item in json.loads(schema_match.group(1))["@graph"]
+            if item["@type"] == "LocalBusiness"
+        )
+        self.assertNotIn("aggregateRating", business_schema)
+
+        token, _ = self.csrf_token(client, "/admin")
+        login = client.post(
+            "/admin",
+            data={"csrf_token": token, "password": "PaybillTestAdminPassword2026!"},
+            follow_redirects=True,
+        )
+        self.assertEqual(login.status_code, 200)
+        admin_page = client.get("/admin")
+        self.assertIn(b"Customer Reviews Approval", admin_page.data)
+        self.assertIn(b"Sample copy", admin_page.data)
+        token = (
+            re.search(rb'name="csrf_token" value="([^"]+)"', admin_page.data)
+            .group(1)
+            .decode()
+        )
+        approved = client.post(
+            f"/admin/reviews/{review_id}/approve",
+            data={"csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertIn(b"Customer review approved", approved.data)
+
+        homepage = client.get("/")
+        self.assertIn(b"The artisan repaired our water line", homepage.data)
+        schema_match = re.search(
+            rb'<script type="application/ld\+json">(.*?)</script>',
+            homepage.data,
+            re.S,
+        )
+        business_schema = next(
+            item
+            for item in json.loads(schema_match.group(1))["@graph"]
+            if item["@type"] == "LocalBusiness"
+        )
+        self.assertEqual(business_schema["aggregateRating"]["reviewCount"], 1)
+        self.assertEqual(business_schema["aggregateRating"]["ratingValue"], 5.0)
+        self.assertEqual(
+            business_schema["review"][0]["reviewBody"],
+            "The artisan repaired our water line and explained the work clearly.",
+        )
 
         trade = "Plumbing & Pipe Fitting"
         trade_slug = next(slug for slug, value in TRADE_BY_SLUG.items() if value == trade)

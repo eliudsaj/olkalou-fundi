@@ -170,6 +170,132 @@
     sendSupportMessage(document.getElementById("support-custom-message")?.value || "");
   });
 
+  const localServiceAreas = [
+    "Ol Kalou Town",
+    "Rurii",
+    "Passenga",
+    "Gichungo",
+    "Captain",
+    "Kaimbaga",
+    "Mirangine",
+    "Engineer",
+    "Nyahururu",
+  ];
+  const normalizePlace = (value) => (value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const updateLocationStatus = (element, message) => {
+    if (element) element.textContent = message;
+  };
+  const resetLocationButton = (button, originalText) => {
+    button.disabled = false;
+    button.textContent = originalText;
+  };
+
+  document.querySelectorAll("[data-use-my-location]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const locationInput = document.getElementById(button.dataset.locationTarget);
+      const status = document.getElementById(button.dataset.locationStatus);
+      const originalText = button.textContent;
+      if (!locationInput) return;
+      if (!navigator.geolocation) {
+        updateLocationStatus(status, "Location is unavailable in this browser. Enter your town or ward.");
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Finding location…";
+      updateLocationStatus(status, "Requesting your location. You can still type your area manually.");
+      navigator.geolocation.getCurrentPosition(async (position) => {
+        const { latitude, longitude } = position.coords;
+        try {
+          const query = new URLSearchParams({
+            format: "jsonv2",
+            lat: String(latitude),
+            lon: String(longitude),
+            zoom: "16",
+            addressdetails: "1",
+          });
+          const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`, {
+            headers: { "Accept-Language": "en" },
+          });
+          if (!response.ok) throw new Error("Reverse geocoding request failed.");
+          const result = await response.json();
+          const address = result.address || {};
+          const addressText = normalizePlace([
+            result.display_name,
+            address.neighbourhood,
+            address.suburb,
+            address.village,
+            address.hamlet,
+            address.town,
+            address.city,
+            address.county,
+            address.state_district,
+          ].filter(Boolean).join(" "));
+          const localArea = addressText.includes("ol kalou")
+            ? "Ol Kalou Town"
+            : localServiceAreas.find((area) => addressText.includes(normalizePlace(area)));
+          const place = [
+            address.village,
+            address.town,
+            address.city,
+            address.suburb,
+            address.hamlet,
+            address.neighbourhood,
+            address.county,
+            address.state_district,
+          ].find(Boolean);
+          const county = address.county || address.state;
+          const placeAndCounty = [place, county].filter((value, index, list) => (
+            value && list.findIndex((entry) => normalizePlace(entry) === normalizePlace(value)) === index
+          )).join(", ");
+          locationInput.value = localArea || placeAndCounty || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          locationInput.dispatchEvent(new Event("input", { bubbles: true }));
+          locationInput.dispatchEvent(new Event("change", { bubbles: true }));
+          updateLocationStatus(
+            status,
+            localArea
+              ? `Found ${localArea}. Please check the location before submitting.`
+              : "Location filled from OpenStreetMap. Please check the town or ward before submitting.",
+          );
+          locationInput.focus();
+        } catch (error) {
+          console.error("Could not reverse-geocode current location:", error);
+          locationInput.value = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          updateLocationStatus(status, "Address lookup failed; coordinates added. Please edit to your town or ward.");
+        } finally {
+          resetLocationButton(button, originalText);
+        }
+      }, (error) => {
+        const message = error.code === error.PERMISSION_DENIED
+          ? "Location permission was denied. Allow location access or type your town or ward."
+          : error.code === error.POSITION_UNAVAILABLE
+            ? "Your location could not be determined. Type your town or ward instead."
+            : "Location request timed out. Type your town or ward instead.";
+        updateLocationStatus(status, message);
+        resetLocationButton(button, originalText);
+      }, {
+        enableHighAccuracy: false,
+        timeout: 12000,
+        maximumAge: 300000,
+      });
+    });
+  });
+
+  const reviewDialog = document.getElementById("customer-review-dialog");
+  document.getElementById("write-review-button")?.addEventListener("click", () => {
+    if (!reviewDialog) return;
+    if (typeof reviewDialog.showModal === "function") {
+      reviewDialog.showModal();
+    } else {
+      reviewDialog.setAttribute("open", "");
+    }
+  });
+  reviewDialog?.addEventListener("click", (event) => {
+    if (event.target === reviewDialog && typeof reviewDialog.close === "function") {
+      reviewDialog.close();
+    }
+  });
+
   const notificationBanner = document.querySelector("[data-local-notification-title]");
   if (notificationBanner) {
     if ("Notification" in window && Notification.permission === "granted") {

@@ -194,6 +194,14 @@ app.config["BASE_URL"] = os.getenv(
 app.config["PUBLIC_SITE_URL"] = os.getenv(
     "PUBLIC_SITE_URL", "https://kazipro.elysee.co.ke"
 ).rstrip("/")
+google_review_url = os.getenv("GOOGLE_REVIEW_URL", "#reviews").strip() or "#reviews"
+google_review_parts = urlsplit(google_review_url)
+app.config["GOOGLE_REVIEW_URL"] = (
+    google_review_url
+    if google_review_url == "#reviews"
+    or (google_review_parts.scheme == "https" and google_review_parts.netloc)
+    else "#reviews"
+)
 adsense_client_id = os.getenv("ADSENSE_CLIENT_ID", "").strip()
 app.config["ADSENSE_CLIENT_ID"] = (
     adsense_client_id if re.fullmatch(r"ca-pub-\d+", adsense_client_id) else ""
@@ -392,6 +400,10 @@ SEO_PAGE_META = {
         "KaziPro | Ol Kalou & Nyandarua Certified VTC & Site-Trained Artisans",
         "Share KaziPro's certified VTC and site-trained artisans across Ol Kalou and Nyandarua with local captions, printable flyer and narrated promo video.",
     ),
+    "html_sitemap": (
+        "KaziPro HTML Sitemap | Ol Kalou & Nyandarua Artisans",
+        "Explore KaziPro pages, 11 VTC trades, and Ol Kalou & Nyandarua service wards including Ol Kalou Town, Rurii, Passenga, Engineer and Nyahururu.",
+    ),
 }
 AREAS = SERVICE_ZONES + ["Kwa Haraka", "Kasuku", "Boiman", "Silibwet"]
 URGENCIES = ["Emergency (Within 2 Hours)", "Today", "Within 24 Hours", "Flexible"]
@@ -569,6 +581,22 @@ class MarketingLead(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
 
 
+class CustomerReview(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    reviewer_name = db.Column(db.String(80), nullable=False)
+    ward = db.Column(db.String(120), nullable=False)
+    trade_name = db.Column(db.String(80), nullable=False)
+    rating = db.Column(db.Integer, nullable=False)
+    comment = db.Column(db.Text, nullable=False)
+    is_approved = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    is_sample = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+    __table_args__ = (
+        db.CheckConstraint("rating BETWEEN 1 AND 5", name="ck_customer_review_rating"),
+    )
+
+
 class SponsorAd(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     business_name = db.Column(db.String(120), nullable=False)
@@ -654,6 +682,43 @@ def build_seo_metadata():
         "provider": {"@id": business_id},
         "areaServed": areas_served,
     }
+    if request.endpoint == "home":
+        average_rating, review_count = (
+            db.session.query(
+                func.avg(CustomerReview.rating),
+                func.count(CustomerReview.id),
+            )
+            .filter_by(is_approved=True, is_sample=False)
+            .one()
+        )
+        if review_count:
+            business["aggregateRating"] = {
+                "@type": "AggregateRating",
+                "ratingValue": round(float(average_rating), 1),
+                "reviewCount": review_count,
+                "bestRating": 5,
+                "worstRating": 1,
+            }
+            business["review"] = [
+                {
+                    "@type": "Review",
+                    "author": {"@type": "Person", "name": review.reviewer_name},
+                    "datePublished": review.created_at.date().isoformat(),
+                    "reviewBody": review.comment,
+                    "reviewRating": {
+                        "@type": "Rating",
+                        "ratingValue": review.rating,
+                        "bestRating": 5,
+                        "worstRating": 1,
+                    },
+                }
+                for review in (
+                    CustomerReview.query.filter_by(is_approved=True, is_sample=False)
+                    .order_by(CustomerReview.created_at.desc())
+                    .limit(10)
+                    .all()
+                )
+            ]
     return {
         "title": title,
         "description": description,
@@ -679,6 +744,7 @@ def inject_template_values():
         "adsense_slot_id": app.config["ADSENSE_SLOT_ID"],
         "custom_ad_script": app.config["CUSTOM_AD_SCRIPT"],
         "admin_whatsapp_phone": app.config["ADMIN_WHATSAPP_PHONE"],
+        "google_review_url": app.config["GOOGLE_REVIEW_URL"],
         "seo_meta": build_seo_metadata(),
     }
 
@@ -936,15 +1002,74 @@ def home():
     preselected_category = request.args.get("category", "").strip()
     if preselected_category not in CATEGORY_BY_NAME:
         preselected_category = ""
+    reviews = (
+        CustomerReview.query.filter_by(is_approved=True, is_sample=False)
+        .order_by(CustomerReview.created_at.desc())
+        .limit(12)
+        .all()
+    )
+    average_rating, review_count = (
+        db.session.query(
+            func.avg(CustomerReview.rating),
+            func.count(CustomerReview.id),
+        )
+        .filter_by(is_approved=True, is_sample=False)
+        .one()
+    )
     return render_template(
         "home.html",
         category_catalog=CATEGORY_CATALOG,
         areas=AREAS,
         urgencies=URGENCIES,
+        reviews=reviews,
+        review_average=round(float(average_rating), 1) if review_count else None,
+        review_count=review_count,
         marketing_source=current_marketing_source(),
         preselected_category=preselected_category,
         sponsor_ads=active_sponsor_ads("home_middle"),
     )
+
+
+@app.post("/reviews")
+@limiter.limit("5 per hour")
+def submit_customer_review():
+    reviewer_name = request.form.get("reviewer_name", "").strip()
+    ward = request.form.get("ward", "").strip()
+    trade_name = request.form.get("trade_name", "").strip()
+    comment = request.form.get("comment", "").strip()
+    try:
+        rating = int(request.form.get("rating", ""))
+    except ValueError:
+        rating = 0
+
+    if (
+        not reviewer_name
+        or len(reviewer_name) > 80
+        or not valid_service_location(ward)
+        or trade_name not in CATEGORIES
+        or rating not in range(1, 6)
+        or len(comment) < 10
+        or len(comment) > 1200
+    ):
+        flash(
+            "Please check your name, location, trade, rating and review "
+            "(10–1,200 characters).",
+            "error",
+        )
+        return redirect(url_for("home") + "#reviews")
+
+    db.session.add(
+        CustomerReview(
+            reviewer_name=reviewer_name,
+            ward=ward,
+            trade_name=trade_name,
+            rating=rating,
+            comment=comment,
+        )
+    )
+    db.session.commit()
+    flash("Thank you. Your review is saved and will appear after admin approval.", "success")
+    return redirect(url_for("home") + "#reviews")
 
 
 @app.get("/privacy")
@@ -974,6 +1099,7 @@ def sitemap_xml():
         "/promo",
         "/poster",
         "/privacy",
+        "/sitemap",
         *(f"/services/{slug}" for slug in TRADE_BY_SLUG),
     ]
     for path in paths:
@@ -983,6 +1109,15 @@ def sitemap_xml():
         )
     xml = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     return Response(xml, mimetype="application/xml")
+
+
+@app.get("/sitemap")
+def html_sitemap():
+    return render_template(
+        "sitemap.html",
+        trade_by_slug=TRADE_BY_SLUG,
+        service_zones=SERVICE_ZONES,
+    )
 
 
 @app.get("/services/<trade_slug>")
@@ -2240,6 +2375,14 @@ def admin():
             .all()
         )
     sponsors = SponsorAd.query.order_by(SponsorAd.created_at.desc()).all()
+    customer_reviews = (
+        CustomerReview.query.order_by(
+            CustomerReview.is_approved.asc(),
+            CustomerReview.created_at.desc(),
+        )
+        .limit(100)
+        .all()
+    )
     stats = {
         "trades": len(CATEGORY_CATALOG),
         "leads": Lead.query.count(),
@@ -2305,6 +2448,7 @@ def admin():
         can_send_whatsapp=can_send_whatsapp,
         pro_whatsapp_by_lead=pro_whatsapp_by_lead,
         customer_whatsapp_by_lead=customer_whatsapp_by_lead,
+        customer_reviews=customer_reviews,
         sponsors=sponsors,
         sponsor_placements=SPONSOR_PLACEMENTS,
         stats=stats,
@@ -2312,6 +2456,27 @@ def admin():
         source_breakdown=source_breakdown,
         top_requested_trades=TOP_REQUESTED_TRADES,
     )
+
+
+@app.post("/admin/reviews/<int:review_id>/<action>")
+@admin_login_required
+def admin_customer_review_action(review_id, action):
+    review = db.session.get(CustomerReview, review_id)
+    if review is None:
+        abort(404)
+    if action == "approve":
+        if review.is_sample:
+            abort(403)
+        review.is_approved = True
+        message = "Customer review approved and published."
+    elif action == "delete":
+        db.session.delete(review)
+        message = "Customer review deleted."
+    else:
+        abort(404)
+    db.session.commit()
+    flash(message, "success")
+    return redirect(url_for("admin") + "#customer-reviews")
 
 
 @app.post("/admin/sponsors")
@@ -2785,6 +2950,36 @@ def seed_database():
             ]
         if not sample_fundi.zones:
             sample_fundi.zones = SERVICE_ZONES
+
+    if not CustomerReview.query.first():
+        db.session.add_all(
+            [
+                CustomerReview(
+                    reviewer_name="Sample Customer 1",
+                    ward="Rurii",
+                    trade_name="Plumbing & Pipe Fitting",
+                    rating=5,
+                    comment="A realistic sample: a plumber explains a leaking kitchen pipe repair and agrees on the work before starting.",
+                    is_sample=True,
+                ),
+                CustomerReview(
+                    reviewer_name="Sample Customer 2",
+                    ward="Ol Kalou Town",
+                    trade_name="Electrical & Solar Installation",
+                    rating=5,
+                    comment="A realistic sample: the electrician checks a tripping breaker carefully and gives a clear repair estimate.",
+                    is_sample=True,
+                ),
+                CustomerReview(
+                    reviewer_name="Sample Customer 3",
+                    ward="Nyahururu",
+                    trade_name="Building & Construction Technology",
+                    rating=4,
+                    comment="A realistic sample: the site-trained artisan completes a small plastering job neatly and on the agreed day.",
+                    is_sample=True,
+                ),
+            ]
+        )
 
     sample_sponsor_name = "Advertise Your Ol Kalou Shop Here"
     sample_sponsor_message = (

@@ -188,7 +188,44 @@
     </div>
   </section>
 
-  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#customer-reviews">Customer reviews <span>{{ customer_reviews|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <section id="customer-reviews" class="admin-section mt-7 scroll-mt-5">
+    <div class="section-title-row">
+      <div><p class="section-kicker">CUSTOMER FEEDBACK</p><h2 class="section-title">Customer Reviews Approval</h2></div>
+      <span class="analytics-note">Sample reviews are never published.</span>
+    </div>
+    <div class="table-wrap mt-4">
+      <table class="customer-review-admin-table">
+        <thead><tr><th>Reviewer &amp; rating</th><th>Location &amp; trade</th><th>Review</th><th>Status</th><th>Manage</th></tr></thead>
+        <tbody>
+        {% for review in customer_reviews %}
+          <tr>
+            <td><strong>{{ review.reviewer_name }}</strong><small>{{ "★" * review.rating }}{{ "☆" * (5 - review.rating) }} · {{ review.created_at.strftime("%d %b %Y") }}</small></td>
+            <td>{{ review.ward }}<small>{{ review.trade_name }}</small></td>
+            <td class="review-admin-comment">{{ review.comment }}{% if review.is_sample %}<small>Sample copy — not a real customer testimonial.</small>{% endif %}</td>
+            <td><span class="status-pill {{ 'status-approved' if review.is_approved else 'status-pending' }}">{{ "Approved" if review.is_approved else ("Sample" if review.is_sample else "Pending") }}</span></td>
+            <td class="actions-cell">
+              {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
+                {% if not review.is_approved and not review.is_sample %}
+                <form method="post" action="{{ url_for('admin_customer_review_action', review_id=review.id, action='approve') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="table-action" type="submit">Approve</button>
+                </form>
+                {% endif %}
+                <form method="post" action="{{ url_for('admin_customer_review_action', review_id=review.id, action='delete') }}" data-confirm="Delete this review?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="table-action danger" type="submit">Delete</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty-cell">No reviews submitted yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
   <section id="leads" class="admin-section scroll-mt-5">
     <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
     <div class="table-wrap mt-4">

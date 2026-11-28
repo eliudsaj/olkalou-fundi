@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ seo_meta.title }}{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+  <header class="mb-8">
+    <p class="section-kicker">KAZIPRO SITE GUIDE</p>
+    <h1 class="page-title mt-2">HTML Sitemap</h1>
+    <p class="muted mt-3 max-w-2xl">Find KaziPro pages, all 11 VTC trades and local service areas across Ol Kalou &amp; Nyandarua.</p>
+  </header>
+  <div class="sitemap-grid">
+    <section class="sitemap-card">
+      <h2>Key pages</h2>
+      <ul>
+        <li><a href="{{ url_for('home') }}">Home — book a local artisan</a></li>
+        <li><a href="{{ url_for('directory') }}">Browse artisan directory</a></li>
+        <li><a href="{{ url_for('track') }}">Track a service request</a></li>
+        <li><a href="{{ url_for('promo') }}">KaziPro promotional video</a></li>
+        <li><a href="{{ url_for('qr_poster') }}">Print QR poster</a></li>
+        <li><a href="{{ url_for('privacy') }}">Privacy policy</a></li>
+        <li><a href="{{ url_for('html_sitemap') }}">HTML sitemap</a></li>
+        <li><a href="{{ url_for('sitemap_xml') }}">XML sitemap</a></li>
+      </ul>
+    </section>
+    <section class="sitemap-card">
+      <h2>All 11 VTC trades</h2>
+      <ul>
+        {% for slug, trade in trade_by_slug.items() %}
+        <li><a href="{{ url_for('trade_service_page', trade_slug=slug) }}">{{ trade }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="sitemap-card">
+      <h2>Ol Kalou &amp; Nyandarua service areas</h2>
+      <ul>
+        {% for area in service_zones %}
+        <li><a href="{{ url_for('directory', ward=area) }}">{{ area }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</section>
+{% endblock %}
