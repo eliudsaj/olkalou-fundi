@@ -17,15 +17,15 @@ python app.py
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To run with the production WSGI server locally instead, use `venv/bin/gunicorn --bind 127.0.0.1:5000 app:app`.
 
-The app creates `olkalou.db`, applies schema updates to existing local databases, and seeds six example jobs plus a sample verified Service Pro on startup when records are missing. Seed records are updated by stable references and are not duplicated on restarts; existing customer data is not deleted.
+The app creates `olkalou.db`, applies schema updates to existing local databases, and seeds six example jobs plus a sample verified artisan on startup when records are missing. Seed records are updated by stable references and are not duplicated on restarts; existing customer data is not deleted.
 
-- Sample Service Pro portal: [http://127.0.0.1:5000/fundis](http://127.0.0.1:5000/fundis)
-- Service Pro phone: `0700000000`
-- Service Pro PIN: `1234`
+- Sample artisan portal: [http://127.0.0.1:5000/fundis](http://127.0.0.1:5000/fundis)
+- Artisan phone: `0700000000`
+- Artisan PIN: `1234`
 - Admin dashboard: [http://127.0.0.1:5000/admin](http://127.0.0.1:5000/admin)
 - Local admin password: `admin1234`
 
-Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The Service Pro and admin sign-in pages include one-click demo login buttons. The sample Service Pro starts with two trial credits; use the **Simulate M-Pesa Payment (Test Mode)** button for further test unlocks without charging money. The default demo admin view is read-only and masks customer numbers. New accounts receive two credits after admin verification.
+Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The artisan and admin sign-in pages include one-click demo login buttons. The sample artisan starts with two trial credits; use the **Simulate M-Pesa Payment (Test Mode)** button for further test unlocks without charging money. The default demo admin view is read-only and masks customer numbers. New accounts receive two credits after admin verification.
 
 The customer landing page uses one responsive Unsplash WebP hero and four small WebP trade thumbnails loaded remotely; the eleven service-category icons remain inline SVG. No photos or front-end framework files are bundled in the project. SQLAlchemy, Flask-WTF, and Psycopg 3's binary PostgreSQL driver support database access, CSRF protection, and Render PostgreSQL deployments.
 
@@ -55,7 +55,7 @@ Customers can choose a trade and a specific service from an 11-category catalog 
 
 Artisan profiles support multiple trades, a training background (VTC/NITA, on-site/apprenticeship, or both), optional credentials and institutions, and service areas across Ol Kalou and Nyandarua. KaziPro-verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
 
-The public `/directory` lists verified Service Pros with trade and location filters, credentials, completed-job counts, and a request link that preselects a trade on the booking form. After booking, customers receive a short `OK-####` tracking code they can use with their phone number at `/track` to check submission, Service Pro connection, or completion status. Service Pros have a unique referral code to share; an inviter gets one credit only after the new provider is verified.
+The public `/directory` lists verified artisans with trade and location filters, credentials, completed-job counts, and a request link that preselects a trade on the booking form. After booking, customers receive a short `OK-####` tracking code they can use with their phone number at `/track` to check submission, artisan connection, or completion status. Artisans have a unique referral code to share; an inviter gets one credit only after the new artisan is verified.
 
 The admin dashboard includes provider verification and lead management, summary cards, and an indicative local trade-demand breakdown. The displayed percentages are static example analytics, not calculated from live lead volume.
 
@@ -65,13 +65,13 @@ The shared page layout includes Open Graph and Twitter Card metadata with the co
 
 ## Local SEO and QR poster
 
-`/robots.txt` allows crawlers and points to the generated `/sitemap.xml`, which lists the public marketplace pages and all 11 `/services/<trade_slug>` landing pages. Each trade page has a trade-specific title and description, LocalBusiness JSON-LD serving Kenya, and a booking link preselecting that trade. `/poster` renders a print-ready A4 community poster; its QR code is generated as a client-side SVG and tracks scans with `utm_source=poster_qr`. Use **Print / Save as PDF** to print it or save a PDF from the browser.
+`/robots.txt` allows crawlers and points to the generated `/sitemap.xml`, which lists the public marketplace pages and all 11 `/services/<trade_slug>` landing pages. Each trade page has a trade-specific title and description, LocalBusiness JSON-LD serving Ol Kalou and Nyandarua, and a booking link preselecting that trade. `/poster` renders a print-ready A4 community poster; its QR code is generated as a client-side SVG and tracks scans with `utm_source=poster_qr`. Use **Print / Save as PDF** to print it or save a PDF from the browser.
 
 ## PWA and marketing analytics
 
-The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, Service Pro, API, and other dynamic/private pages are never cached.
+The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, artisan, API, and other dynamic/private pages are never cached.
 
-Logged-in Service Pros can optionally enable browser job alerts. The portal checks matching open trade/area leads on load and while the page is visible, then asks the service worker to display a local notification. Browsers do not deliver these alerts while the app is fully closed; no push subscription or paid SMS service is used.
+Logged-in artisans can optionally enable browser job alerts. The portal checks matching open trade/area leads on load and while the page is visible, then asks the service worker to display a local notification. Browsers do not deliver these alerts while the app is fully closed; no push subscription or paid SMS service is used.
 
 Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
@@ -79,7 +79,7 @@ Authentication and public submission endpoints are rate-limited per client IP. T
 
 ## Local sponsors and advertising
 
-Admin users with management actions enabled can add, pause, or remove local sponsor banners and review each banner’s tracked clicks from the **Ads & Local Sponsors** dashboard section. Banners can appear on the home page, Service Pro directory, job tracker, and promo page. New deployments create the `sponsor_ad` table automatically without changing existing records. Sponsor destination links must use HTTPS.
+Admin users with management actions enabled can add, pause, or remove local sponsor banners and review each banner’s tracked clicks from the **Ads & Local Sponsors** dashboard section. Banners can appear on the home page, artisan directory, job tracker, and promo page. New deployments create the `sponsor_ad` table automatically without changing existing records. Sponsor destination links must use HTTPS.
 
 Optional ad network settings are `ADSENSE_CLIENT_ID` (for example `ca-pub-1234567890123456`) and `ADSENSE_SLOT_ID` for responsive AdSense slots, or `CUSTOM_AD_SCRIPT` for a trusted provider snippet such as Adsterra. Configure these only in the private Render environment settings; `CUSTOM_AD_SCRIPT` is inserted as executable markup. The app does not load third-party ad code when these values are blank. See `/privacy` for the data, cookie, and third-party advertising disclosures.
 
@@ -89,11 +89,11 @@ To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=f
 
 ## Manual M-Pesa Paybill
 
-Service Pros can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the Service Pro portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. A Service Pro may optionally attach an available job; after approval, one purchased credit unlocks that job if the profile is verified and a spot remains. Any unused credits stay in the account balance.
+Artisans can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the artisan portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. An artisan may optionally attach an available job; after approval, one purchased credit unlocks that job if the profile is verified and a spot remains. Any unused credits stay in the account balance.
 
 After submission, the portal offers a pre-filled WhatsApp message to send the receipt details to the admin. Set the optional `ADMIN_WHATSAPP_PHONE` environment variable to a Kenyan mobile number (`07...`, `01...`, or `254...`) to open that chat directly; if unset, WhatsApp opens its contact picker with the message ready.
 
-Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the Service Pro's submission.
+Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the artisan's submission.
 
 Configure this callback URL in your IntaSend integration:
 

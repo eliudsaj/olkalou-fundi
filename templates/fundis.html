@@ -14,7 +14,7 @@
     </div>
     <div class="grid items-start gap-5 lg:grid-cols-[.8fr_1.2fr]">
       <div class="booking-card">
-        <p class="section-kicker">WELCOME BACK</p><h2 class="mt-2">Service Pro login</h2>
+        <p class="section-kicker">WELCOME BACK</p><h2 class="mt-2">Artisan login</h2>
         <p class="muted mb-5 mt-1 text-sm">See new jobs and manage your contacts.</p>
         <form id="fundi-login-form" method="post" class="space-y-4">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="login">
@@ -23,12 +23,12 @@
           <button class="button button-primary w-full" type="submit">Log in to your portal</button>
           {% if demo_mode %}<button class="button button-light w-full" type="button" data-demo-login="fundi">Quick demo login</button>{% endif %}
         </form>
-        {% if demo_mode %}<p class="test-credentials mt-4">Demo Service Pro: <strong>0700000000</strong><br>PIN: <strong>1234</strong></p>{% endif %}
+        {% if demo_mode %}<p class="test-credentials mt-4">Demo artisan: <strong>0700000000</strong><br>PIN: <strong>1234</strong></p>{% endif %}
       </div>
 
       <div class="booking-card registration-card">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div><p class="section-kicker">JOIN THE NETWORK</p><h2 class="mt-2">Build your professional profile</h2></div>
+          <div><p class="section-kicker">JOIN LOCAL ARTISANS</p><h2 class="mt-2">Build your artisan profile</h2></div>
           <span class="free-pill">2 trial credits after approval</span>
         </div>
         <p class="muted mb-5 mt-2 text-sm">Tell customers what you do, where you work, and how you learned your trade.</p>
@@ -55,7 +55,7 @@
               <input name="institution" maxlength="120" placeholder="e.g. Nyandarua VTC">
               <span class="field-hint">For hands-on learning, add your workshop or job-site mentor if you wish.</span>
             </label>
-            <label class="field-label">Referral Code <span class="field-hint">Optional — enter a fellow Service Pro’s invite code.</span>
+            <label class="field-label">Referral Code <span class="field-hint">Optional — enter a fellow artisan’s invite code.</span>
               <input name="referral_code" value="{{ referral_code }}" maxlength="10" pattern="OKF-[A-HJ-NP-Z2-9]{6}" placeholder="OKF-ABC234" autocapitalize="characters">
             </label>
             <label class="field-label sm:col-span-2">Create a 4-digit PIN
@@ -88,7 +88,7 @@
   <div class="portal-topline">
     <div>
       <p class="section-kicker">ARTISAN LEAD BOARD · OL KALOU &amp; NYANDARUA</p>
-      <h1 class="page-title mt-1">Habari, {{ fundi.fundi_name or "Service Pro" }}.</h1>
+      <h1 class="page-title mt-1">Habari, {{ fundi.fundi_name or "artisan" }}.</h1>
       <p class="muted mt-1">{{ fundi.phone }} · {{ fundi.training_background or "Add your training background" }}{% if fundi.credential_label %} · {{ fundi.credential_label }}{% endif %}</p>
     </div>
     <form method="post" action="{{ url_for('fundi_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-light" type="submit">Log out</button></form>
@@ -98,7 +98,7 @@
     <article class="kpi-card"><span class="kpi-icon kpi-mint">↗</span><div><span class="kpi-label">Matching leads</span><strong>{{ matching_leads }}</strong><small>Based on your trades &amp; zones</small></div></article>
     <article class="kpi-card"><span class="kpi-icon kpi-gold">✦</span><div><span class="kpi-label">Credits left</span><strong>{{ fundi.credits }}</strong><small>Trial credits &amp; unlock balance</small></div></article>
     <article class="kpi-card"><span class="kpi-icon kpi-blue">☎</span><div><span class="kpi-label">Unlocked contacts</span><strong>{{ unlocked_contacts }}</strong><small>Customers ready to reach</small></div></article>
-    <article class="kpi-card"><span class="kpi-icon {% if fundi.verified %}kpi-mint{% else %}kpi-gold{% endif %}">✓</span><div><span class="kpi-label">Profile status</span><strong class="status-kpi">{{ "Verified" if fundi.verified else "In review" }}</strong><small>{{ "Service Pro profile approved" if fundi.verified else "Admin review needed to unlock" }}</small></div></article>
+    <article class="kpi-card"><span class="kpi-icon {% if fundi.verified %}kpi-mint{% else %}kpi-gold{% endif %}">✓</span><div><span class="kpi-label">Profile status</span><strong class="status-kpi">{{ "Verified" if fundi.verified else "In review" }}</strong><small>{{ "Artisan profile approved" if fundi.verified else "Admin review needed to unlock" }}</small></div></article>
   </div>
 
   <section class="job-alert-settings mt-5" aria-labelledby="job-alert-title">
@@ -126,9 +126,9 @@
       <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
       <a class="profile-link" href="{{ profile_url }}" target="_blank" rel="noopener noreferrer">Preview public profile ↗</a>
       <div class="referral-invite-card">
-        <div><p class="section-kicker">GROW OUR SERVICE PRO NETWORK</p><p class="referral-code-label">Your referral code <strong>{{ fundi.referral_code }}</strong></p></div>
-        <p class="muted text-sm">Earn one free lead credit when a Service Pro you invite is verified.</p>
-        <a class="button button-whatsapp referral-invite-button" href="https://wa.me/?text={{ referral_message|urlencode }}" target="_blank" rel="noopener noreferrer">Invite a Fellow Service Pro (+1 Free Credit)</a>
+        <div><p class="section-kicker">GROW OUR ARTISAN NETWORK</p><p class="referral-code-label">Your referral code <strong>{{ fundi.referral_code }}</strong></p></div>
+        <p class="muted text-sm">Earn one free lead credit when an artisan you invite is verified.</p>
+        <a class="button button-whatsapp referral-invite-button" href="https://wa.me/?text={{ referral_message|urlencode }}" target="_blank" rel="noopener noreferrer">Invite a Fellow Artisan (+1 Free Credit)</a>
       </div>
     </article>
     <details class="profile-editor">

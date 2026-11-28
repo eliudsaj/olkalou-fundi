@@ -82,8 +82,8 @@
           </select>
         </label>
         <label class="field-label">County / town / ward
-          <input name="area" type="text" list="kenya-locations" maxlength="120" placeholder="e.g. Ol Kalou, Nyahururu, Nairobi" autocomplete="address-level2" required>
-          <span class="field-hint">Choose a suggestion or type your town, county, or ward.</span>
+          <input name="area" type="text" list="kenya-locations" maxlength="120" placeholder="e.g. Ol Kalou Town, Rurii, Nyahururu" autocomplete="address-level2" required>
+          <span class="field-hint">Choose a local suggestion or type your area in Ol Kalou or Nyandarua.</span>
         </label>
         <label class="field-label">When do you need help?
           <select name="urgency" required>
@@ -134,12 +134,12 @@
       <label class="field-label">How can we help?
         <select name="interest" required>
           <option value="">Choose one</option>
-          <option>Need a Service Pro</option>
-          <option>Register as a VTC Service Pro</option>
+          <option>Need an Artisan</option>
+          <option>Register as a VTC Artisan</option>
         </select>
       </label>
       <label class="field-label">County / town / ward
-        <input name="ward" type="text" list="callback-locations" maxlength="120" placeholder="e.g. Ol Kalou, Nyahururu, Nairobi" autocomplete="address-level2" required>
+        <input name="ward" type="text" list="callback-locations" maxlength="120" placeholder="e.g. Ol Kalou Town, Rurii, Nyahururu" autocomplete="address-level2" required>
       </label>
       <datalist id="callback-locations">{% for area in areas %}<option value="{{ area }}">{% endfor %}</datalist>
       <button class="button button-primary callback-submit" type="submit">Request a quick call</button>
@@ -149,7 +149,7 @@
 </section>
 <section class="mx-auto grid max-w-6xl gap-4 px-4 pb-12 sm:px-6 md:grid-cols-3">
   <div class="feature-card"><span class="feature-icon">01</span><h3>Choose the right skill</h3><p>Browse local trades and describe the exact service you need.</p></div>
-  <div class="feature-card"><span class="feature-icon">02</span><h3>Local artisans review it</h3><p>Verified specialists who serve your location can see the job and decide if they’re a good fit.</p></div>
+  <div class="feature-card"><span class="feature-icon">02</span><h3>Local artisans review it</h3><p>Verified VTC and site-trained artisans serving Ol Kalou and Nyandarua can see your job and decide if they’re a good fit.</p></div>
   <div class="feature-card"><span class="feature-icon">03</span><h3>Get connected directly</h3><p>When an artisan unlocks your job, they can call or WhatsApp you.</p></div>
 </section>
 {% endblock %}

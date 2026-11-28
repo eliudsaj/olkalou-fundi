@@ -334,18 +334,6 @@ TRADE_SEO_LABELS = {
     "ICT, Electronics & Phone Repair": "ICT, electronics and phone repair",
     "Agribusiness & Farm Support": "agribusiness and farm support",
 }
-KENYA_LOCATIONS = [
-    "Ol Kalou, Nyandarua",
-    "Nyahururu, Laikipia",
-    "Nakuru",
-    "Naivasha, Nakuru",
-    "Nyeri",
-    "Nairobi",
-    "Kiambu",
-    "Eldoret, Uasin Gishu",
-    "Mombasa",
-    "Kisumu",
-]
 LOCAL_SERVICE_ZONES = [
     "Ol Kalou Town",
     "Rurii",
@@ -356,7 +344,7 @@ LOCAL_SERVICE_ZONES = [
     "Mirangine",
     "Engineer",
 ]
-SERVICE_ZONES = LOCAL_SERVICE_ZONES + KENYA_LOCATIONS
+SERVICE_ZONES = LOCAL_SERVICE_ZONES + ["Nyahururu"]
 SEO_PAGE_META = {
     "home": (
         "Certified VTC & Site-Trained Artisans in Ol Kalou & Nyandarua | KaziPro",
@@ -402,10 +390,10 @@ MARKETING_SOURCE_LABELS = {
     "instagram": "Instagram",
     "other": "Other",
 }
-MARKETING_INTERESTS = ("Need a Service Pro", "Register as a VTC Service Pro")
+MARKETING_INTERESTS = ("Need an Artisan", "Register as a VTC Artisan")
 SPONSOR_PLACEMENTS = {
     "home_middle": "Homepage · below services",
-    "directory_top": "Service Pro directory · top",
+    "directory_top": "Artisan directory · top",
     "track_middle": "Job tracker · below form",
     "promo_footer": "Promo page · footer",
 }
@@ -867,7 +855,7 @@ def fundi_login_required(view):
     def wrapped(*args, **kwargs):
         if not session.get("fundi_id"):
             if request.path.startswith("/api/"):
-                return jsonify(error="Please log in to your Service Pro account."), 401
+                return jsonify(error="Please log in to your artisan account."), 401
             return redirect(url_for("fundis"))
         return view(*args, **kwargs)
 
@@ -904,7 +892,7 @@ def unlock_lead(fundi, lead, payment=None):
         return False, "This job is no longer open."
     unlocked_count = Unlock.query.filter_by(lead_id=lead.id).count()
     if unlocked_count >= MAX_UNLOCKS_PER_LEAD:
-        return False, "All three Service Pro spots for this job have been taken."
+        return False, "All three artisan spots for this job have been taken."
     db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
     if payment:
         payment.status = "completed"
@@ -1363,7 +1351,7 @@ def track():
             if lead.status == "completed":
                 status_label = "Completed"
             elif assigned_fundi:
-                status_label = "Unlocked by Verified Service Pro"
+                status_label = "Unlocked by Verified Artisan"
             else:
                 status_label = "Submitted"
 
@@ -1597,7 +1585,7 @@ def submit_paybill_payment():
         raise
     receipt_message = (
         "Habari Admin, please review my KaziPro M-Pesa Paybill payment.\n"
-        f"Service Pro: {fundi.fundi_name or 'Name not provided'}\n"
+        f"Artisan: {fundi.fundi_name or 'Name not provided'}\n"
         f"Transaction code: {submission.mpesa_code}\n"
         f"Amount: KES {submission.amount_kes} · "
         f"Package: {submission.credits_requested} credit(s)\n"
@@ -1641,7 +1629,7 @@ def update_fundi_profile():
     fundi.institution = institution
     fundi.zones = zones
     db.session.commit()
-    flash("Your public Service Pro profile has been updated.", "success")
+    flash("Your public artisan profile has been updated.", "success")
     return redirect(url_for("fundis"))
 
 
@@ -1762,7 +1750,7 @@ def api_unlock(lead_id):
     if Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
         return jsonify(error="This customer is already unlocked."), 409
     if lead.status != "open" or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
-        return jsonify(error="This job is closed or all Service Pro spots have been taken."), 409
+        return jsonify(error="This job is closed or all artisan spots have been taken."), 409
 
     fundi.credits -= 1
     success, message = unlock_lead(fundi, lead)
@@ -1786,7 +1774,7 @@ def stk_push():
     if Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
         return jsonify(error="This customer is already unlocked."), 409
     if lead.status != "open" or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
-        return jsonify(error="This job is closed or all Service Pro spots have been taken."), 409
+        return jsonify(error="This job is closed or all artisan spots have been taken."), 409
     mpesa_phone = str(data.get("mpesa_phone", "")).strip()
     simulate = data.get("simulate") is True
     if not simulate and not valid_kenyan_phone(mpesa_phone):
@@ -1956,15 +1944,15 @@ def new_lead_whatsapp_message(lead):
     return (
         f"🔔 NEW KAZIPRO LEAD: {lead.category} needed in {lead.area} "
         f"({lead.urgency}). Log in now to unlock customer contact before another "
-        f"Pro takes it 👉 {site_url}/fundis"
+        f"artisan takes it 👉 {site_url}/fundis"
     )
 
 
 def customer_whatsapp_message(lead, fundi):
     site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
-    pro_name = fundi.fundi_name or "a verified Service Pro"
+    pro_name = fundi.fundi_name or "a verified artisan"
     return (
-        f"Good news {lead.customer_name}! Verified Service Pro {pro_name} has accepted "
+        f"Good news {lead.customer_name}! Verified artisan {pro_name} has accepted "
         f"your {lead.category} request (Ref: {lead.reference}) and will contact you "
         f"shortly. Track anytime: {site_url}/track"
     )
@@ -2039,7 +2027,7 @@ def admin():
                 if whatsapp_url:
                     customer_alerts.append(
                         {
-                            "name": fundi.fundi_name or "Verified Service Pro",
+                            "name": fundi.fundi_name or "Verified artisan",
                             "url": whatsapp_url,
                         }
                     )
@@ -2304,13 +2292,13 @@ def admin_paybill_payment(payment_id, action):
     if payment.lead_id:
         lead = db.session.get(Lead, payment.lead_id)
         if not fundi.verified:
-            result_message += " The Service Pro is not verified yet, so the selected job was not unlocked; credits remain available."
+            result_message += " The artisan is not verified yet, so the selected job was not unlocked; credits remain available."
         elif not lead or lead.status != "open":
-            result_message += " The selected job is no longer open; the credits remain on the Service Pro account."
+            result_message += " The selected job is no longer open; the credits remain on the artisan account."
         elif Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
-            result_message += " The Service Pro already has this contact; all purchased credits remain on the account."
+            result_message += " The artisan already has this contact; all purchased credits remain on the account."
         elif Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
-            result_message += " All spots for the selected job are taken; the credits remain on the Service Pro account."
+            result_message += " All spots for the selected job are taken; the credits remain on the artisan account."
         else:
             fundi.credits -= 1
             db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
@@ -2318,7 +2306,7 @@ def admin_paybill_payment(payment_id, action):
 
     db.session.commit()
     receipt_message = (
-        f"Good news {fundi.fundi_name or 'Service Pro'}! Your M-Pesa Paybill "
+        f"Good news {fundi.fundi_name or 'artisan'}! Your M-Pesa Paybill "
         f"522522 payment of KES {payment.amount_kes} (code {payment.mpesa_code}) "
         f"has been approved. Your current KaziPro balance is {fundi.credits} "
         f"lead credit(s). Account 7971204. Log in: "
@@ -2382,16 +2370,16 @@ def admin_verify_fundi(fundi_id):
     fundi.verified = verified
     db.session.commit()
     if not verified:
-        message = "Service Pro verification removed."
+        message = "Artisan verification removed."
     else:
-        message = "Service Pro verified."
+        message = "Artisan verified."
         if granted_trial_credits:
             message += " 2 trial credits granted."
         if granted_referral_credit:
-            message += " The referring Service Pro received 1 bonus credit."
+            message += " The referring artisan received 1 bonus credit."
     if verified:
         receipt_message = (
-            f"Habari {fundi.fundi_name or 'Service Pro'}! Your KaziPro Service Pro "
+            f"Habari {fundi.fundi_name or 'artisan'}! Your KaziPro artisan "
             f"profile is verified. You can now browse jobs and unlock customer contacts. "
             f"Your current balance is {fundi.credits} lead credit(s). Log in: "
             f"{app.config['PUBLIC_SITE_URL'].rstrip('/')}/fundis"

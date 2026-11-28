@@ -47,7 +47,7 @@
         <span class="directory-verified">✓ KaziPro Verified</span>
       </div>
       <h3>{{ fundi.fundi_name or "Artisan" }}</h3>
-      <p class="directory-credential">{{ fundi.credential_label or "Verified service professional" }}</p>
+      <p class="directory-credential">{{ fundi.credential_label or "Verified artisan" }}</p>
       <span class="training-background-badge">{{ fundi.training_background or "Training background not listed" }}</span>
       <div class="directory-detail">
         <h4>Trades offered</h4>
@@ -71,8 +71,8 @@
     <div class="directory-empty">
       <span class="directory-empty-mark">⌕</span>
       <h2>No verified artisans match these filters yet.</h2>
-      <p>Try another trade or location, or check back as more specialists join.</p>
-      <a class="button button-outline" href="{{ url_for('directory') }}">Browse all verified Pros</a>
+      <p>Try another trade or Ol Kalou &amp; Nyandarua area, or check back as more local artisans join.</p>
+      <a class="button button-outline" href="{{ url_for('directory') }}">Browse all verified artisans</a>
     </div>
     {% endfor %}
   </div>

@@ -17,7 +17,7 @@
   </div>
 {% else %}
   <div class="flex items-end justify-between gap-4">
-    <div><p class="section-kicker">KENYA OPERATIONS</p><h1 class="page-title mt-1">Admin dashboard</h1></div>
+    <div><p class="section-kicker">OL KALOU &amp; NYANDARUA OPERATIONS</p><h1 class="page-title mt-1">Admin dashboard</h1></div>
     <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="logout"><button class="button button-light" type="submit">Log out</button></form>
   </div>
   {% if is_demo_admin or not allow_admin_actions %}<div class="notice demo-mode-banner mt-5">Read-only dashboard. Customer numbers are masked and management actions are disabled.</div>
@@ -34,7 +34,7 @@
     </div>
     <div class="table-wrap mt-4">
       <table class="paybill-admin-table">
-        <thead><tr><th>M-Pesa code</th><th>Service Pro</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Review</th></tr></thead>
+        <thead><tr><th>M-Pesa code</th><th>Artisan</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Review</th></tr></thead>
         <tbody>
         {% for payment in pending_paybill_payments %}
           <tr>
@@ -46,7 +46,7 @@
             <td class="actions-cell paybill-review-actions">
               <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='approve') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="table-action" type="submit">Approve &amp; Credit Service Pro</button>
+                <button class="table-action" type="submit">Approve &amp; Credit Artisan</button>
               </form>
               <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='reject') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -66,15 +66,15 @@
 
   <div class="admin-kpis mt-7">
     <article class="stat-card trade-stat"><span>VTC trades active</span><strong>{{ stats.trades }}</strong><small>Local skill categories</small></article>
-    <article class="stat-card"><span>Registered Service Pros</span><strong>{{ stats.fundis }}</strong><small>Provider accounts</small></article>
-    <article class="stat-card"><span>Verified Service Pros</span><strong>{{ stats.verified_fundis }}</strong><small>Approved providers</small></article>
+    <article class="stat-card"><span>Registered Artisans</span><strong>{{ stats.fundis }}</strong><small>Artisan accounts</small></article>
+    <article class="stat-card"><span>Verified Artisans</span><strong>{{ stats.verified_fundis }}</strong><small>Approved artisans</small></article>
     <article class="stat-card"><span>Total leads</span><strong>{{ stats.leads }}</strong><small>Customer requests</small></article>
     <article class="stat-card"><span>Unlocked leads</span><strong>{{ stats.unlocks }}</strong><small>Provider connections</small></article>
     <article class="stat-card revenue-stat"><span>Total revenue</span><strong>KES {{ "{:,}".format(stats.revenue) }}</strong><small>Excludes simulated tests</small></article>
   </div>
 
   <section class="analytics-card mt-7">
-    <div class="section-title-row"><div><p class="section-kicker">NATIONWIDE DEMAND SNAPSHOT</p><h2 class="section-title">Top requested VTC trades</h2></div><span class="analytics-note">Indicative Kenya market mix</span></div>
+    <div class="section-title-row"><div><p class="section-kicker">OL KALOU &amp; NYANDARUA DEMAND SNAPSHOT</p><h2 class="section-title">Top requested VTC trades</h2></div><span class="analytics-note">Indicative local market mix</span></div>
     <div class="demand-bars">
       {% for trade, percent in top_requested_trades %}
       <div class="demand-row">
@@ -91,7 +91,7 @@
       <a class="button button-outline" href="{{ url_for('export_leads_csv') }}">Export leads CSV</a>
     </div>
     <div class="admin-kpis marketing-kpis mt-4">
-      <article class="stat-card"><span>Total link clicks</span><strong>{{ marketing_stats.clicks }}</strong><small>Visits to home, Service Pro portal and promo</small></article>
+      <article class="stat-card"><span>Total link clicks</span><strong>{{ marketing_stats.clicks }}</strong><small>Visits to home, artisan portal and promo</small></article>
       <article class="stat-card"><span>Unique visitors</span><strong>{{ marketing_stats.unique_visitors }}</strong><small>Daily hashed IDs; repeat days count again</small></article>
       <article class="stat-card"><span>PWA app installs</span><strong>{{ marketing_stats.installs }}</strong><small>Install events recorded</small></article>
       <article class="stat-card"><span>Captured marketing leads</span><strong>{{ marketing_stats.leads }}</strong><small>Callback requests</small></article>
@@ -122,7 +122,7 @@
     <form class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="field-label">Business name
-        <input name="business_name" maxlength="120" required placeholder="e.g. Nairobi Hardware">
+        <input name="business_name" maxlength="120" required placeholder="e.g. Ol Kalou Hardware">
       </label>
       <label class="field-label">Banner tagline
         <input name="tagline" maxlength="240" required placeholder="Quality mabati, cement &amp; plumbing supplies">
@@ -179,7 +179,7 @@
     </div>
   </section>
 
-  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Service Pro profiles <span>{{ fundis|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
   <section id="leads" class="admin-section scroll-mt-5">
     <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
     <div class="table-wrap mt-4">
@@ -196,13 +196,13 @@
               {% set pro_alerts = pro_whatsapp_by_lead.get(lead.id, []) %}
               {% set customer_alerts = customer_whatsapp_by_lead.get(lead.id, []) %}
               {% if pro_alerts %}
-                <strong>Matching verified Pros</strong>
+                <strong>Matching verified artisans</strong>
                 {% for alert in pro_alerts %}
                   <span>{{ alert.name }}</span>
                   <a class="table-action whatsapp-table-action" href="{{ alert.url }}" target="_blank" rel="noopener noreferrer">Alert Pro on WhatsApp</a>
                 {% endfor %}
               {% elif lead.status == "open" %}
-                <span class="muted">No verified Pro matches this trade and area.</span>
+                <span class="muted">No verified artisan matches this trade and area.</span>
               {% endif %}
               {% for alert in customer_alerts %}
                 <strong>{{ alert.name }}</strong>
@@ -231,9 +231,9 @@
   </section>
 
   <section id="fundis" class="admin-section mt-10 scroll-mt-5">
-    <div class="section-title-row"><div><p class="section-kicker">VTC &amp; SERVICE PROFESSIONALS</p><h2 class="section-title">Service Pro profiles</h2></div></div>
+    <div class="section-title-row"><div><p class="section-kicker">OL KALOU &amp; NYANDARUA ARTISANS</p><h2 class="section-title">Artisan profiles</h2></div></div>
     <div class="table-wrap mt-4">
-      <table><thead><tr><th>Service Pro</th><th>Trades &amp; credentials</th><th>Service areas</th><th>Credits</th><th>Verification</th><th>Bonus</th></tr></thead>
+      <table><thead><tr><th>Artisan</th><th>Trades &amp; credentials</th><th>Service areas</th><th>Credits</th><th>Verification</th><th>Bonus</th></tr></thead>
       <tbody>
       {% for fundi in fundis %}
         <tr>
@@ -254,7 +254,7 @@
             <button class="table-action" type="submit">Add</button>
           </form>{% endif %}</td>
         </tr>
-      {% else %}<tr><td colspan="6" class="empty-cell">No Service Pros registered yet.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="6" class="empty-cell">No artisans registered yet.</td></tr>{% endfor %}
       </tbody></table>
     </div>
   </section>

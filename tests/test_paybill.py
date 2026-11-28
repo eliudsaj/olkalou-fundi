@@ -56,9 +56,9 @@ class PaybillWorkflowTests(unittest.TestCase):
         whatsapp_url = build_whatsapp_url("0112345678", message)
         self.assertEqual(urlsplit(whatsapp_url).path, "/254112345678")
         self.assertEqual(parse_qs(urlsplit(whatsapp_url).query)["text"][0], message)
-        self.assertTrue(service_area_matches("Kahawa Sukari, Kiambu", ["Kiambu"]))
-        self.assertTrue(service_area_matches("Nairobi Westlands", ["Westlands"]))
-        self.assertFalse(service_area_matches("Mombasa", ["Nakuru"]))
+        self.assertTrue(service_area_matches("Ol Kalou Town", ["Ol Kalou Town"]))
+        self.assertTrue(service_area_matches("Engineer, Nyandarua", ["Engineer"]))
+        self.assertFalse(service_area_matches("Nyahururu", ["Rurii"]))
 
     def test_postgres_urls_use_psycopg_driver_and_keep_supported_options(self):
         normalized = normalize_database_url(
@@ -181,7 +181,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             "/track",
             data={"csrf_token": token, "phone": "0712345678", "tracking_code": tracking_code},
         )
-        self.assertIn(b"Unlocked by Verified Service Pro", unlocked.data)
+        self.assertIn(b"Unlocked by Verified Artisan", unlocked.data)
         self.assertIn(b"Peter Maina", unlocked.data)
         self.assertIn(b"NITA Grade II", unlocked.data)
 
@@ -481,7 +481,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         admin_token, dashboard = self.csrf_token(admin_client, "/admin")
         self.assertIn(b"Pending M-Pesa Paybill Confirmations", dashboard)
-        self.assertIn(b"Approve &amp; Credit Service Pro", dashboard)
+        self.assertIn(b"Approve &amp; Credit Artisan", dashboard)
         self.assertIn(b"Alert Pro on WhatsApp", dashboard)
         self.assertIn(b"https://wa.me/254700000000?text=%F0%9F%94%94+", dashboard)
         self.assertEqual(
@@ -633,7 +633,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             "csrf_token": token,
             "name": "Wanjiku Njeri",
             "phone": "0712345678",
-            "interest": "Need a Service Pro",
+            "interest": "Need an Artisan",
             "ward": "Kahawa Sukari, Kiambu",
             "utm_source": "whatsapp",
         }
@@ -658,7 +658,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                 MarketingLead(
                     name="=2+2",
                     phone="0712345678",
-                    interest="Need a Service Pro",
+                    interest="Need an Artisan",
                     ward="Rurii",
                     utm_source="facebook",
                 )
@@ -1041,7 +1041,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                 "csrf_token": token,
                 "name": "Wanjiku Njeri",
                 "phone": "0712345678",
-                "interest": "Need a Service Pro",
+                "interest": "Need an Artisan",
                 "ward": "Rurii",
                 "utm_source": "direct",
             }
@@ -1066,10 +1066,14 @@ class PaybillWorkflowTests(unittest.TestCase):
             b'<meta name="google-site-verification" content="Dqy_bLd05YLoVEz-P7m29TdbOZqxJZtIxXHviqWp3T4">',
             homepage.data,
         )
-        self.assertIn(b"Browse Pros", homepage.data)
+        self.assertIn(b"Browse Artisans", homepage.data)
         self.assertIn(b"Certified VTC &amp; Site-Trained Artisans in Ol Kalou &amp; Nyandarua", homepage.data)
         self.assertIn(b'id="kenya-locations"', homepage.data)
-        self.assertIn(b'value="Nairobi"', homepage.data)
+        for area in (
+            "Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain",
+            "Kaimbaga", "Mirangine", "Engineer", "Nyahururu",
+        ):
+            self.assertIn(f'value="{area}"'.encode(), homepage.data)
 
         robots = client.get("/robots.txt")
         self.assertEqual(robots.status_code, 200)
