@@ -48,6 +48,9 @@
               <input name="institution" maxlength="120" placeholder="e.g. Nyandarua VTC">
               <span class="field-hint">Add your qualification or institution (at least one is required).</span>
             </label>
+            <label class="field-label">Referral Code <span class="field-hint">Optional — enter a fellow fundi’s invite code.</span>
+              <input name="referral_code" value="{{ referral_code }}" maxlength="10" pattern="OKF-[A-HJ-NP-Z2-9]{6}" placeholder="OKF-ABC234" autocapitalize="characters">
+            </label>
             <label class="field-label sm:col-span-2">Create a 4-digit PIN
               <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Choose a private PIN" required>
             </label>
@@ -105,6 +108,11 @@
       </div>
       <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
       <a class="profile-link" href="{{ profile_url }}" target="_blank" rel="noopener noreferrer">Preview public profile ↗</a>
+      <div class="referral-invite-card">
+        <div><p class="section-kicker">GROW OUR LOCAL NETWORK</p><p class="referral-code-label">Your referral code <strong>{{ fundi.referral_code }}</strong></p></div>
+        <p class="muted text-sm">Earn one free lead credit when a fundi you invite is verified.</p>
+        <a class="button button-whatsapp referral-invite-button" href="https://wa.me/?text={{ referral_message|urlencode }}" target="_blank" rel="noopener noreferrer">Invite a Fellow VTC Fundi (+1 Free Credit)</a>
+      </div>
     </article>
     <details class="profile-editor">
       <summary><span><strong>Edit your profile</strong><small>Update trades, credentials and the areas you cover</small></span><span class="summary-arrow">⌄</span></summary>

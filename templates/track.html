@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Track your job | Ol Kalou Fundi &amp; Services{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+  <div class="track-intro">
+    <p class="section-kicker">YOUR REQUEST, YOUR UPDATE</p>
+    <h1 class="page-title mt-2">Track a job request.</h1>
+    <p class="muted mt-3">Enter the Kenyan phone number used when booking and your short tracking code to see the latest status.</p>
+  </div>
+
+  <form class="booking-card track-form mt-7" method="post" action="{{ url_for('track') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field-label">Booking phone number
+      <input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0712 345 678" required>
+    </label>
+    <label class="field-label">Tracking code
+      <input name="tracking_code" autocapitalize="characters" maxlength="7" pattern="OK-[0-9]{4}" placeholder="OK-4821" required>
+      <span class="field-hint">Find this on the confirmation screen after booking.</span>
+    </label>
+    <button class="button button-primary w-full sm:w-auto" type="submit">Check job status</button>
+  </form>
+
+  {% if lookup_error %}
+  <div class="notice notice-error mt-5" role="alert">We couldn’t find a request matching those details. Check your phone number and tracking code and try again.</div>
+  {% endif %}
+
+  {% if lead %}
+  <article class="track-result mt-6" aria-live="polite">
+    <div class="track-result-heading">
+      <div>
+        <p class="section-kicker">LIVE REQUEST STATUS</p>
+        <h2>{{ status_label }}</h2>
+      </div>
+      <span class="track-code">{{ lead.tracking_code }}</span>
+    </div>
+    <div class="track-status-steps" aria-label="Request progress">
+      <span class="complete">Submitted</span>
+      <span class="{% if assigned_fundi %}complete{% endif %}">Fundi connected</span>
+      <span class="{% if lead.status == 'completed' %}complete{% endif %}">Completed</span>
+    </div>
+    <div class="track-job-summary">
+      <strong>{{ lead.category }} · {{ lead.sub_service }}</strong>
+      <span>{{ lead.area }} · {{ lead.urgency }}</span>
+    </div>
+    {% if assigned_fundi %}
+    <div class="track-fundi-card">
+      <span class="track-verified-mark">✓</span>
+      <div>
+        <p class="section-kicker">VERIFIED FUNDI CONNECTED</p>
+        <strong>{{ assigned_fundi.fundi_name or "Verified local fundi" }}</strong>
+        <span>{{ assigned_fundi.credential_label or "Verified local service provider" }}</span>
+      </div>
+    </div>
+    {% elif lead.status == "closed" %}
+    <p class="muted mt-4 text-sm">This request has been closed by the service team.</p>
+    {% else %}
+    <p class="muted mt-4 text-sm">Your request is submitted. A verified fundi can review it and unlock your contact details.</p>
+    {% endif %}
+  </article>
+  {% endif %}
+</section>
+{% endblock %}

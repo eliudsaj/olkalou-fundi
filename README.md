@@ -53,6 +53,8 @@ Customers can choose a trade and a specific service from an 11-category catalog 
 
 Fundi profiles support multiple trades, NITA/VTC credentials and institutions, and Ol Kalou service zones. Verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
 
+The public `/directory` lists verified fundis with trade and ward filters, credentials, completed-job counts, and a request link that preselects a trade on the booking form. After booking, customers receive a short `OK-####` tracking code they can use with their phone number at `/track` to check submission, verified-fundi connection, or completion status. Fundis have a unique referral code to share; an inviter gets one credit only after the new provider is verified.
+
 The admin dashboard includes provider verification and lead management, summary cards, and an indicative local trade-demand breakdown. The displayed percentages are static example analytics, not calculated from live lead volume.
 
 ## Social promotion

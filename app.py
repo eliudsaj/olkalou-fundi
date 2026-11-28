@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -282,6 +283,7 @@ def enable_sqlite_foreign_keys(connection, _record):
 class Lead(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     reference = db.Column(db.String(16), unique=True, nullable=False, index=True)
+    tracking_code = db.Column(db.String(7), nullable=True, unique=True, index=True)
     category = db.Column(db.String(80), nullable=False)
     sub_service = db.Column(db.String(120), nullable=False, default="")
     area = db.Column(db.String(40), nullable=False)
@@ -307,6 +309,11 @@ class Fundi(db.Model):
     verified = db.Column(db.Boolean, nullable=False, default=False)
     credits = db.Column(db.Integer, nullable=False, default=0)
     trial_credit_granted = db.Column(db.Boolean, nullable=False, default=False)
+    referral_code = db.Column(db.String(10), nullable=True, unique=True, index=True)
+    referred_by_id = db.Column(
+        db.Integer, db.ForeignKey("fundi.id", ondelete="SET NULL"), nullable=True
+    )
+    referral_credit_awarded = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     unlocks = db.relationship("Unlock", cascade="all, delete-orphan", backref="fundi")
     payments = db.relationship("Payment", cascade="all, delete-orphan", backref="fundi")
@@ -330,6 +337,23 @@ class Fundi(db.Model):
     @property
     def credential_label(self):
         return " · ".join(value for value in (self.certification, self.institution) if value)
+
+
+def generate_tracking_code():
+    for _ in range(100):
+        code = f"OK-{secrets.randbelow(9000) + 1000}"
+        if not Lead.query.filter_by(tracking_code=code).first():
+            return code
+    raise RuntimeError("Could not generate a unique customer tracking code.")
+
+
+def generate_referral_code():
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    for _ in range(100):
+        code = "OKF-" + "".join(secrets.choice(alphabet) for _ in range(6))
+        if not Fundi.query.filter_by(referral_code=code).first():
+            return code
+    raise RuntimeError("Could not generate a unique fundi referral code.")
 
 
 class Unlock(db.Model):
@@ -401,6 +425,13 @@ def inject_template_values():
 
 def valid_kenyan_phone(phone):
     return bool(PHONE_RE.fullmatch(phone or ""))
+
+
+def normalize_tracking_phone(phone):
+    digits = re.sub(r"\D", "", phone or "")
+    if digits.startswith("254") and len(digits) == 12:
+        return "0" + digits[3:]
+    return digits
 
 
 def mask_phone(phone):
@@ -572,12 +603,16 @@ def unlock_lead(fundi, lead, payment=None):
 
 @app.get("/")
 def home():
+    preselected_category = request.args.get("category", "").strip()
+    if preselected_category not in CATEGORY_BY_NAME:
+        preselected_category = ""
     return render_template(
         "home.html",
         category_catalog=CATEGORY_CATALOG,
         areas=AREAS,
         urgencies=URGENCIES,
         marketing_source=current_marketing_source(),
+        preselected_category=preselected_category,
     )
 
 
@@ -746,6 +781,7 @@ def book():
 
     lead = Lead(
         reference=uuid.uuid4().hex[:8].upper(),
+        tracking_code=generate_tracking_code(),
         category=category,
         sub_service=sub_service,
         area=area,
@@ -787,6 +823,48 @@ def confirmation(reference):
     return render_template("confirmation.html", lead=lead)
 
 
+@app.route("/track", methods=["GET", "POST"])
+def track():
+    lead = None
+    status_label = ""
+    assigned_fundi = None
+    lookup_error = False
+
+    if request.method == "POST":
+        phone = normalize_tracking_phone(request.form.get("phone", ""))
+        tracking_code = request.form.get("tracking_code", "").strip().upper()
+        if valid_kenyan_phone(phone) and re.fullmatch(r"OK-\d{4}", tracking_code):
+            lead = Lead.query.filter_by(
+                tracking_code=tracking_code,
+                customer_phone=phone,
+            ).first()
+
+        if not lead:
+            lookup_error = True
+        else:
+            assigned_fundi = (
+                db.session.query(Fundi)
+                .join(Unlock, Unlock.fundi_id == Fundi.id)
+                .filter(Unlock.lead_id == lead.id, Fundi.verified.is_(True))
+                .order_by(Unlock.created_at.asc())
+                .first()
+            )
+            if lead.status == "completed":
+                status_label = "Completed"
+            elif assigned_fundi:
+                status_label = "Unlocked by Verified Fundi"
+            else:
+                status_label = "Submitted"
+
+    return render_template(
+        "track.html",
+        lead=lead,
+        status_label=status_label,
+        assigned_fundi=assigned_fundi,
+        lookup_error=lookup_error,
+    )
+
+
 @app.route("/fundis", methods=["GET", "POST"])
 def fundis():
     if request.method == "POST":
@@ -804,18 +882,27 @@ def fundis():
             certification = request.form.get("certification", "").strip()
             institution = request.form.get("institution", "").strip()
             zones = request.form.getlist("service_zones")
+            referral_code = request.form.get("referral_code", "").strip().upper()
+            referrer = None
             if not validate_fundi_profile(name, trades, certification, institution, zones):
                 flash(
                     "Add your name, at least one trade and service zone, and a VTC/NITA credential or institution.",
                     "error",
                 )
                 return redirect(url_for("fundis"))
+            if referral_code:
+                referrer = Fundi.query.filter_by(referral_code=referral_code).first()
+                if not referrer or referrer.phone == phone:
+                    flash("That referral code is not valid. Check it and try again.", "error")
+                    return redirect(url_for("fundis"))
             fundi = Fundi(
                 phone=phone,
                 fundi_name=name,
                 certification=certification,
                 institution=institution,
                 pin_hash=generate_password_hash(pin),
+                referral_code=generate_referral_code(),
+                referred_by_id=referrer.id if referrer else None,
             )
             fundi.trades = trades
             fundi.zones = zones
@@ -845,6 +932,7 @@ def fundis():
 
     fundi = get_signed_in_fundi()
     share_message = ""
+    referral_message = ""
     profile_url = ""
     matching_leads = 0
     unlocked_contacts = 0
@@ -863,6 +951,16 @@ def fundis():
             f"I am {fundi.fundi_name or 'your local fundi'} ({credentials}). "
             "Quality work, fair rates, and fast response. Book me directly on Ol Kalou "
             f"Fundi & Services here: {profile_url}"
+        )
+        referral_url = (
+            f"{request.host_url.rstrip('/')}"
+            f"{url_for('fundis', referral_code=fundi.referral_code)}"
+        )
+        referral_message = (
+            f"Habari! I am {fundi.fundi_name or 'a local fundi'}, a VTC-trained "
+            f"{trades} fundi in Ol Kalou. Join our local network and enter my referral "
+            f"code {fundi.referral_code} when you register. I receive one free lead "
+            f"credit after your profile is verified. Sign up here: {referral_url}"
         )
         matching_leads = matching_lead_count(fundi)
         unlocked_contacts = Unlock.query.filter_by(fundi_id=fundi.id).count()
@@ -897,6 +995,8 @@ def fundis():
         unlocked_contacts=unlocked_contacts,
         share_message=share_message,
         profile_url=profile_url,
+        referral_message=referral_message,
+        referral_code=request.args.get("referral_code", "").strip().upper(),
         manual_payments=manual_payments,
         paybill_leads=paybill_leads,
         paybill_business_no=PAYBILL_BUSINESS_NO,
@@ -1004,6 +1104,40 @@ def public_fundi_profile(fundi_id):
     if not fundi:
         abort(404)
     return render_template("profile.html", fundi=fundi)
+
+
+@app.get("/directory")
+def directory():
+    selected_trade = request.args.get("trade", "").strip()
+    selected_ward = request.args.get("ward", "").strip()
+    if selected_trade not in CATEGORIES:
+        selected_trade = ""
+    if selected_ward not in SERVICE_ZONES:
+        selected_ward = ""
+
+    completed_job_counts = dict(
+        db.session.query(Unlock.fundi_id, func.count(func.distinct(Lead.id)))
+        .join(Lead, Unlock.lead_id == Lead.id)
+        .filter(Lead.status == "completed")
+        .group_by(Unlock.fundi_id)
+        .all()
+    )
+    verified_fundis = Fundi.query.filter_by(verified=True).order_by(Fundi.fundi_name.asc()).all()
+    verified_fundis = [
+        fundi
+        for fundi in verified_fundis
+        if (not selected_trade or selected_trade in fundi.trades)
+        and (not selected_ward or selected_ward in fundi.zones)
+    ]
+    return render_template(
+        "directory.html",
+        fundis=verified_fundis,
+        categories=CATEGORY_CATALOG,
+        service_zones=SERVICE_ZONES,
+        selected_trade=selected_trade,
+        selected_ward=selected_ward,
+        completed_job_counts=completed_job_counts,
+    )
 
 
 @app.post("/fundis/logout")
@@ -1501,19 +1635,33 @@ def admin_delete_lead(lead_id):
 @app.post("/admin/fundis/<int:fundi_id>/verify")
 @admin_login_required
 def admin_verify_fundi(fundi_id):
-    fundi = db.session.get(Fundi, fundi_id)
+    fundi = Fundi.query.filter_by(id=fundi_id).with_for_update().first()
     if not fundi:
         abort(404)
     verified = request.form.get("verified") == "true"
+    granted_trial_credits = False
+    granted_referral_credit = False
     if verified and not fundi.verified and not fundi.trial_credit_granted:
         fundi.credits += 2
         fundi.trial_credit_granted = True
+        granted_trial_credits = True
+    if verified and not fundi.verified and fundi.referred_by_id and not fundi.referral_credit_awarded:
+        referrer = Fundi.query.filter_by(id=fundi.referred_by_id).with_for_update().first()
+        if referrer:
+            referrer.credits += 1
+            fundi.referral_credit_awarded = True
+            granted_referral_credit = True
     fundi.verified = verified
     db.session.commit()
-    flash(
-        "Fundi verified and 2 trial credits granted." if verified else "Fundi verification removed.",
-        "success",
-    )
+    if not verified:
+        message = "Fundi verification removed."
+    else:
+        message = "Fundi verified."
+        if granted_trial_credits:
+            message += " 2 trial credits granted."
+        if granted_referral_credit:
+            message += " The referring fundi received 1 bonus credit."
+    flash(message, "success")
     return redirect(url_for("admin") + "#fundis")
 
 
@@ -1544,6 +1692,7 @@ def migrate_schema():
     additions = {
         "lead": {
             "sub_service": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "tracking_code": "VARCHAR(7)",
         },
         "fundi": {
             "fundi_name": "VARCHAR(80) NOT NULL DEFAULT ''",
@@ -1551,6 +1700,9 @@ def migrate_schema():
             "certification": "VARCHAR(120) NOT NULL DEFAULT ''",
             "institution": "VARCHAR(120) NOT NULL DEFAULT ''",
             "service_zones": "TEXT NOT NULL DEFAULT '[]'",
+            "referral_code": "VARCHAR(10)",
+            "referred_by_id": "INTEGER REFERENCES fundi(id) ON DELETE SET NULL",
+            "referral_credit_awarded": "BOOLEAN NOT NULL DEFAULT FALSE",
         },
     }
     with db.engine.begin() as connection:
@@ -1561,6 +1713,24 @@ def migrate_schema():
                     connection.exec_driver_sql(
                         f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
                     )
+        connection.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_lead_tracking_code "
+            "ON lead (tracking_code)"
+        )
+        connection.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_fundi_referral_code "
+            "ON fundi (referral_code)"
+        )
+
+    for lead in Lead.query.filter(
+        Lead.tracking_code.is_(None) | (Lead.tracking_code == "")
+    ).all():
+        lead.tracking_code = generate_tracking_code()
+    for fundi in Fundi.query.filter(
+        Fundi.referral_code.is_(None) | (Fundi.referral_code == "")
+    ).all():
+        fundi.referral_code = generate_referral_code()
+    db.session.commit()
 
 
 def seed_database():
@@ -1632,7 +1802,9 @@ def seed_database():
             for field, value in lead_data.items():
                 setattr(lead, field, value)
         else:
-            db.session.add(Lead(**lead_data))
+            db.session.add(
+                Lead(**lead_data, tracking_code=generate_tracking_code())
+            )
 
     sample_fundi = Fundi.query.filter_by(phone="0700000000").first()
     if not sample_fundi:
@@ -1645,6 +1817,7 @@ def seed_database():
             verified=True,
             credits=2,
             trial_credit_granted=True,
+            referral_code=generate_referral_code(),
         )
         sample_fundi.trades = [
             "Plumbing & Pipe Fitting",

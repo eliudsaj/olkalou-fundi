@@ -41,7 +41,9 @@
         <span class="brand-mark">OK</span>
         <span><strong>Ol Kalou</strong><small>Fundi &amp; Services</small></span>
       </a>
-      <div class="flex items-center gap-2 text-sm font-semibold sm:gap-4">
+      <div class="site-nav-links flex items-center gap-2 text-sm font-semibold sm:gap-4">
+        <a class="nav-link" href="{{ url_for('directory') }}">Browse Fundis</a>
+        <a class="nav-link" href="{{ url_for('track') }}">Track Job</a>
         <a class="nav-link" href="{{ url_for('fundis') }}">For fundis</a>
         <a class="nav-admin" href="{{ url_for('admin') }}">Admin</a>
         <button id="install-app-header" class="install-app-button" type="button" hidden>Install App</button>
@@ -65,6 +67,8 @@
       <span>Local skills. Trusted connections. Right here in Ol Kalou.</span>
       <div class="flex flex-wrap gap-4">
         <a href="{{ url_for('home') }}">Browse local services</a>
+        <a href="{{ url_for('directory') }}">Browse Fundis</a>
+        <a href="{{ url_for('track') }}">Track Job</a>
         <a href="{{ url_for('promo') }}">Share &amp; Promote</a>
       </div>
       <div class="install-footer-tools">

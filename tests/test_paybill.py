@@ -63,6 +63,194 @@ class PaybillWorkflowTests(unittest.TestCase):
             {"pool_pre_ping": True, "pool_recycle": 300},
         )
 
+    def test_verified_fundi_directory_filters_and_booking_prefill(self):
+        with app.app_context():
+            fundi = Fundi.query.filter_by(phone="0700000000").one()
+            completed_lead = Lead.query.filter_by(reference="OKF102A1").one()
+            completed_lead.status = "completed"
+            db.session.add(Unlock(fundi_id=fundi.id, lead_id=completed_lead.id))
+            db.session.add(
+                Fundi(
+                    phone="0711111111",
+                    fundi_name="Unverified Fundi",
+                    pin_hash="unused",
+                    verified=False,
+                )
+            )
+            db.session.commit()
+
+        client = app.test_client()
+        response = client.get("/directory")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Peter Maina", response.data)
+        self.assertIn(b"Nyandarua VTC", response.data)
+        self.assertIn(b"1</strong> completed jobs", response.data)
+        self.assertNotIn(b"Unverified Fundi", response.data)
+        self.assertIn(
+            b"/?category=Plumbing+%26+Pipe+Fitting#booking-form",
+            response.data,
+        )
+
+        filtered = client.get(
+            "/directory?trade=Plumbing+%26+Pipe+Fitting&ward=Rurii"
+        )
+        self.assertEqual(filtered.status_code, 200)
+        self.assertIn(b"Peter Maina", filtered.data)
+        self.assertNotIn(b"Unverified Fundi", filtered.data)
+        self.assertEqual(client.get("/").status_code, 200)
+
+    def test_booking_tracking_checks_phone_and_shows_unlocked_fundi(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/")
+        booking = client.post(
+            "/book",
+            data={
+                "csrf_token": token,
+                "category": "Plumbing & Pipe Fitting",
+                "sub_service": "Pipe Repairs & Leaks",
+                "area": "Rurii",
+                "urgency": "Today",
+                "description": "A pipe under the sink is leaking and needs repair.",
+                "name": "Wanjiku Njeri",
+                "phone": "0712345678",
+            },
+        )
+        self.assertEqual(booking.status_code, 302)
+        confirmation = client.get(booking.headers["Location"])
+        self.assertEqual(confirmation.status_code, 200)
+        match = re.search(rb"OK-\d{4}", confirmation.data)
+        self.assertIsNotNone(match)
+        tracking_code = match.group().decode()
+
+        token, _ = self.csrf_token(client, "/track")
+        not_found = client.post(
+            "/track",
+            data={"csrf_token": token, "phone": "0711111111", "tracking_code": tracking_code},
+        )
+        self.assertIn(b"We couldn\xe2\x80\x99t find a request", not_found.data)
+
+        submitted = client.post(
+            "/track",
+            data={"csrf_token": token, "phone": "0712345678", "tracking_code": tracking_code},
+        )
+        self.assertIn(b"Submitted", submitted.data)
+
+        self.login_fundi()
+        with app.app_context():
+            lead = Lead.query.filter_by(tracking_code=tracking_code).one()
+            lead_id = lead.id
+        fundi_token, _ = self.csrf_token(self.fundi_client, "/fundis")
+        response = self.fundi_client.post(
+            f"/api/leads/{lead_id}/unlock",
+            json={},
+            headers={"X-CSRFToken": fundi_token},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        unlocked = client.post(
+            "/track",
+            data={"csrf_token": token, "phone": "0712345678", "tracking_code": tracking_code},
+        )
+        self.assertIn(b"Unlocked by Verified Fundi", unlocked.data)
+        self.assertIn(b"Peter Maina", unlocked.data)
+        self.assertIn(b"NITA Grade II", unlocked.data)
+
+        admin = app.test_client()
+        admin_token, _ = self.csrf_token(admin, "/admin")
+        admin.post(
+            "/admin",
+            data={
+                "csrf_token": admin_token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        admin_token, _ = self.csrf_token(admin, "/admin")
+        completed = admin.post(
+            f"/admin/leads/{lead_id}/status",
+            data={"csrf_token": admin_token, "status": "completed"},
+        )
+        self.assertEqual(completed.status_code, 302)
+        final_status = client.post(
+            "/track",
+            data={"csrf_token": token, "phone": "0712345678", "tracking_code": tracking_code},
+        )
+        self.assertIn(b"Completed", final_status.data)
+
+    def test_referral_credit_awarded_once_when_referred_fundi_is_verified(self):
+        with app.app_context():
+            referrer = Fundi.query.filter_by(phone="0700000000").one()
+            referral_code = referrer.referral_code
+            initial_credits = referrer.credits
+
+        registration_client = app.test_client()
+        token, registration_page = self.csrf_token(
+            registration_client, f"/fundis?referral_code={referral_code}"
+        )
+        self.assertIn(f'value="{referral_code}"'.encode(), registration_page)
+        registered = registration_client.post(
+            "/fundis",
+            data={
+                "csrf_token": token,
+                "action": "register",
+                "fundi_name": "Amina Wanjiru",
+                "phone": "0712345000",
+                "pin": "4567",
+                "certification": "NITA Grade II",
+                "institution": "Rurii VTC",
+                "trade_categories": ["Plumbing & Pipe Fitting"],
+                "service_zones": ["Rurii"],
+                "referral_code": referral_code.lower(),
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(registered.status_code, 200)
+        with app.app_context():
+            referred = Fundi.query.filter_by(phone="0712345000").one()
+            referred_id = referred.id
+            referred_code = referred.referral_code
+            self.assertEqual(referred.referred_by_id, referrer.id)
+            self.assertTrue(referred.referral_code)
+            self.assertNotEqual(referred.referral_code, referral_code)
+        self.assertIn(referred_code.encode(), registered.data)
+
+        admin = app.test_client()
+        token, _ = self.csrf_token(admin, "/admin")
+        admin.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        token, _ = self.csrf_token(admin, "/admin")
+        response = admin.post(
+            f"/admin/fundis/{referred_id}/verify",
+            data={"csrf_token": token, "verified": "true"},
+        )
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            self.assertEqual(
+                Fundi.query.filter_by(phone="0700000000").one().credits,
+                initial_credits + 1,
+            )
+            self.assertTrue(db.session.get(Fundi, referred_id).referral_credit_awarded)
+
+        token, _ = self.csrf_token(admin, "/admin")
+        admin.post(
+            f"/admin/fundis/{referred_id}/verify",
+            data={"csrf_token": token, "verified": "false"},
+        )
+        token, _ = self.csrf_token(admin, "/admin")
+        admin.post(
+            f"/admin/fundis/{referred_id}/verify",
+            data={"csrf_token": token, "verified": "true"},
+        )
+        with app.app_context():
+            self.assertEqual(
+                Fundi.query.filter_by(phone="0700000000").one().credits,
+                initial_credits + 1,
+            )
+
     def setUp(self):
         with app.app_context():
             db.drop_all()

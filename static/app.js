@@ -296,6 +296,11 @@
       subService.disabled = false;
     });
   });
+  if (bookingForm?.dataset.preselectedCategory) {
+    [...document.querySelectorAll(".category-card")]
+      .find((card) => card.dataset.category === bookingForm.dataset.preselectedCategory)
+      ?.click();
+  }
   bookingForm?.addEventListener("submit", (event) => {
     if (!selectedCategory.value) {
       event.preventDefault();
