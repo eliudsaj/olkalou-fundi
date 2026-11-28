@@ -569,7 +569,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v7", service_worker.data)
+        self.assertIn(b"kazipro-static-v8", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
@@ -756,12 +756,55 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
         self.assertIn(b"30 Seconds \xe2\x80\x94 Full Walkthrough", response.data)
         self.assertIn(b"45 Seconds \xe2\x80\x94 Complete Dashboard Demo", response.data)
-        self.assertIn(b'id="promo-video-audio"', response.data)
-        self.assertIn(b"Kenyan Voiceover + Soft Music", response.data)
-        self.assertIn(b"Voiceover Only", response.data)
-        self.assertIn(b"Mute", response.data)
+        self.assertNotIn(b'id="promo-video-audio"', response.data)
+        self.assertIn(
+            b"Every export includes synchronized Kenyan voiceover and soft ambient music",
+            response.data,
+        )
         self.assertIn(b'<video id="promo-video-preview"', response.data)
         self.assertIn(b'<script src="/static/promo-video.js"></script>', response.data)
+        self.assertIn(
+            b'<canvas id="promo-video-canvas" class="promo-video-canvas" width="1080" height="1920"',
+            response.data,
+        )
+        self.assertIn(b"controls playsinline", response.data)
+        video_script = app.test_client().get("/static/promo-video.js")
+        self.assertEqual(video_script.status_code, 200)
+        video_script_text = video_script.get_data(as_text=True)
+        video_script.close()
+        self.assertIn(
+            "Math.max(\n        duration * 1000,\n        Math.ceil(voiceBuffer.duration * 1000) + 1200,",
+            video_script_text,
+        )
+        self.assertIn("await context.resume();", video_script_text)
+        self.assertIn("recorder.start(250);", video_script_text)
+        self.assertIn("audioSetup.voiceSource.onended", video_script_text)
+        self.assertIn("voiceGain.gain.value = 1.0;", video_script_text)
+        self.assertIn("musicGain.gain.linearRampToValueAtTime(0.08", video_script_text)
+        self.assertIn("audioSetup.audioDest.stream.getAudioTracks()", video_script_text)
+        self.assertIn('"video/mp4;codecs=avc1,mp4a.40.2"', video_script_text)
+        self.assertIn('"video/webm;codecs=vp9,opus"', video_script_text)
+        self.assertIn(
+            'download.download = `kazipro-promo-${actualDuration}s.${extension}`;',
+            video_script_text,
+        )
+        mime_candidates = [
+            '"video/mp4;codecs=avc1,mp4a.40.2"',
+            '"video/mp4"',
+            '"video/webm;codecs=vp9,opus"',
+            '"video/webm;codecs=vp8,opus"',
+            '"video/webm"',
+        ]
+        self.assertEqual(
+            [video_script_text.index(candidate) for candidate in mime_candidates],
+            sorted(video_script_text.index(candidate) for candidate in mime_candidates),
+        )
+        promo_styles = (Path(__file__).resolve().parents[1] / "static/style.css").read_text()
+        self.assertIn(
+            ".promo-video-preview{display:block;width:100%;height:100%;aspect-ratio:9 / 16;"
+            "background:#10271d;object-fit:contain;object-position:center}",
+            promo_styles,
+        )
         config_match = re.search(
             rb'<script id="promo-video-config" type="application/json">(.*?)</script>',
             response.data,
@@ -842,6 +885,13 @@ class PaybillWorkflowTests(unittest.TestCase):
                         self.assertEqual(second.status_code, 200)
                         self.assertEqual(second.data, first_data)
                     generate_voiceover.assert_called_once()
+
+            with tempfile.TemporaryDirectory() as cache_dir:
+                with patch("app.tempfile.gettempdir", return_value=cache_dir):
+                    with patch("app.generate_promo_voiceover", return_value=None):
+                        unavailable = client.get("/api/promo-voiceover?duration=30")
+                        self.assertEqual(unavailable.status_code, 503)
+                        self.assertIn(b"require narration audio", unavailable.data)
 
     def test_sponsor_placements_click_tracking_and_privacy_policy(self):
         placements = ("directory_top", "track_middle", "promo_footer")

@@ -60,21 +60,14 @@
         <h2 id="promo-video-title">Make a promo video</h2>
         <p class="muted mt-2">Choose a length and showcase customer booking, artisan lead unlocks, admin insights, and the installable app.</p>
         <label class="promo-duration-control" for="promo-video-duration">
-          <span>Video duration</span>
+          <span>Minimum video duration</span>
           <select id="promo-video-duration" name="duration">
             <option value="15">15 Seconds — Quick Status</option>
             <option value="30">30 Seconds — Full Walkthrough</option>
             <option value="45">45 Seconds — Complete Dashboard Demo</option>
           </select>
         </label>
-        <label class="promo-duration-control" for="promo-video-audio">
-          <span>Video audio</span>
-          <select id="promo-video-audio" name="audio">
-            <option value="voice-music">Kenyan Voiceover + Soft Music</option>
-            <option value="voice">Voiceover Only</option>
-            <option value="mute">Mute</option>
-          </select>
-        </label>
+        <p class="muted mt-3">Every export includes synchronized Kenyan voiceover and soft ambient music. The video extends when needed so the full narration and final call-to-action are never cut off.</p>
         <button id="generate-promo-video" class="button button-primary mt-5" type="button">Generate &amp; Download Promo Video</button>
         <div id="promo-video-progress-wrap" class="promo-video-progress-wrap" hidden>
           <div class="promo-video-progress-track" role="progressbar" aria-label="Video render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -89,7 +82,7 @@
         <div id="promo-video-placeholder" class="promo-video-placeholder">
           <span class="promo-video-placeholder-mark">KP</span>
           <strong>KaziPro</strong>
-          <span id="promo-video-placeholder-duration">15 seconds · Vertical 9:16</span>
+          <span id="promo-video-placeholder-duration">Minimum 15 seconds · Vertical 9:16</span>
           <span class="promo-video-placeholder-url">{{ promo_url }}</span>
         </div>
         <video id="promo-video-preview" class="promo-video-preview" controls playsinline preload="metadata" hidden></video>

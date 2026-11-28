@@ -1258,7 +1258,10 @@ def promo_voiceover():
             engine = generate_promo_voiceover(temporary_path, duration)
             if not engine:
                 return jsonify(
-                    error="Voiceover is unavailable right now. You can continue with music or silence."
+                    error=(
+                        "Voiceover is unavailable right now. Promo video exports require "
+                        "narration audio; please try again later."
+                    )
                 ), 503
             os.replace(temporary_path, cache_path)
         except OSError:
