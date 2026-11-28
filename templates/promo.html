@@ -90,6 +90,10 @@
       <script id="promo-video-config" type="application/json">{{ promo_video_config|tojson }}</script>
     </section>
   </div>
+  <div class="mt-8" aria-label="Local sponsors">
+    {% set placement_key = "promo_footer" %}
+    {% include "_sponsor_placements.html" %}
+  </div>
 </section>
 <script src="{{ url_for('static', filename='promo-video.js') }}"></script>
 {% endblock %}

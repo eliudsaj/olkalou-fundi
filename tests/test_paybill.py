@@ -24,6 +24,7 @@ from app import (
     Lead,
     MarketingLead,
     ManualPayment,
+    SponsorAd,
     Unlock,
     VisitLog,
     app,
@@ -643,6 +644,163 @@ class PaybillWorkflowTests(unittest.TestCase):
             config["areas"],
             ["Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain"],
         )
+
+    def test_sponsor_placements_click_tracking_and_privacy_policy(self):
+        placements = ("directory_top", "track_middle", "promo_footer")
+        with app.app_context():
+            for placement in placements:
+                db.session.add(
+                    SponsorAd(
+                        business_name=f"Partner {placement}",
+                        tagline="Local services for Ol Kalou customers.",
+                        phone="0712345678",
+                        whatsapp_url="https://wa.me/254712345678",
+                        website_url="https://example.co.ke",
+                        placement=placement,
+                        is_active=True,
+                    )
+                )
+            db.session.commit()
+            ad_id = SponsorAd.query.filter_by(placement="directory_top").one().id
+            inactive_id = SponsorAd(
+                business_name="Paused partner",
+                tagline="This banner is paused.",
+                whatsapp_url="https://wa.me/254712345678",
+                placement="track_middle",
+                is_active=False,
+            )
+            db.session.add(inactive_id)
+            db.session.commit()
+            inactive_id = inactive_id.id
+
+        client = app.test_client()
+        home_page = client.get("/")
+        directory_page = client.get("/directory")
+        track_page = client.get("/track")
+        promo_page = client.get("/promo")
+        self.assertIn(b"Advertise Your Ol Kalou Shop Here", home_page.data)
+        self.assertIn(b"Partner directory_top", directory_page.data)
+        self.assertIn(b"Partner track_middle", track_page.data)
+        self.assertIn(b"Partner promo_footer", promo_page.data)
+
+        click = client.get(f"/ad-click/{ad_id}?target=whatsapp")
+        self.assertEqual(click.status_code, 302)
+        self.assertEqual(click.headers["Location"], "https://wa.me/254712345678")
+        website_click = client.get(f"/ad-click/{ad_id}?target=website")
+        self.assertEqual(website_click.headers["Location"], "https://example.co.ke")
+        self.assertEqual(client.get(f"/ad-click/{ad_id}?target=invalid").status_code, 404)
+        self.assertEqual(client.get(f"/ad-click/{inactive_id}").status_code, 404)
+        with app.app_context():
+            self.assertEqual(db.session.get(SponsorAd, ad_id).clicks, 2)
+
+        privacy_page = client.get("/privacy")
+        self.assertEqual(privacy_page.status_code, 200)
+        self.assertIn(b"customer phone numbers are masked", privacy_page.data.lower())
+        self.assertIn(b"third-party advertising providers", privacy_page.data.lower())
+        self.assertIn(b"Privacy Policy", home_page.data)
+
+    def test_admin_can_create_toggle_and_delete_sponsor_banners(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/admin")
+        client.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+            follow_redirects=True,
+        )
+        token, dashboard = self.csrf_token(client, "/admin")
+        self.assertIn(b"Ads &amp; Local Sponsors", dashboard)
+        self.assertIn(b"Advertise Your Ol Kalou Shop Here", dashboard)
+
+        self.assertEqual(
+            client.post(
+                "/admin/sponsors",
+                data={
+                    "business_name": "Missing token",
+                    "tagline": "This request must be CSRF protected.",
+                    "whatsapp_url": "https://wa.me/254712345678",
+                    "placement": "home_middle",
+                },
+            ).status_code,
+            400,
+        )
+        invalid = client.post(
+            "/admin/sponsors",
+            data={
+                "csrf_token": token,
+                "business_name": "Unsafe link sponsor",
+                "tagline": "An invalid destination must be rejected.",
+                "whatsapp_url": "javascript:alert(1)",
+                "placement": "home_middle",
+            },
+        )
+        self.assertEqual(invalid.status_code, 302)
+        with app.app_context():
+            self.assertIsNone(
+                SponsorAd.query.filter_by(business_name="Unsafe link sponsor").first()
+            )
+
+        created = client.post(
+            "/admin/sponsors",
+            data={
+                "csrf_token": token,
+                "business_name": "Town Hardware",
+                "tagline": "Mabati and plumbing supplies in Ol Kalou Town.",
+                "phone": "0712345678",
+                "placement": "directory_top",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"Sponsor banner for Town Hardware added", created.data)
+        with app.app_context():
+            sponsor = SponsorAd.query.filter_by(business_name="Town Hardware").one()
+            sponsor_id = sponsor.id
+            self.assertTrue(sponsor.whatsapp_url.startswith("https://wa.me/254712345678"))
+
+        token, _ = self.csrf_token(client, "/admin")
+        toggled = client.post(
+            f"/admin/sponsors/{sponsor_id}/toggle",
+            data={"csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Town Hardware sponsor banner paused", toggled.data)
+        self.assertEqual(client.get(f"/ad-click/{sponsor_id}").status_code, 404)
+        token, _ = self.csrf_token(client, "/admin")
+        deleted = client.post(
+            f"/admin/sponsors/{sponsor_id}/delete",
+            data={"csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Town Hardware sponsor banner deleted", deleted.data)
+
+    def test_ad_network_settings_render_head_script_and_slots(self):
+        original = {
+            key: app.config[key]
+            for key in ("ADSENSE_CLIENT_ID", "ADSENSE_SLOT_ID", "CUSTOM_AD_SCRIPT")
+        }
+        client = app.test_client()
+        try:
+            app.config.update(
+                ADSENSE_CLIENT_ID="ca-pub-1234567890123456",
+                ADSENSE_SLOT_ID="1234567890",
+                CUSTOM_AD_SCRIPT="",
+            )
+            adsense_page = client.get("/")
+            self.assertIn(b"pagead2.googlesyndication.com", adsense_page.data)
+            self.assertIn(b'data-ad-slot="1234567890"', adsense_page.data)
+
+            app.config.update(
+                ADSENSE_CLIENT_ID="",
+                ADSENSE_SLOT_ID="",
+                CUSTOM_AD_SCRIPT='<script id="configured-ad-provider"></script>',
+            )
+            custom_script_page = client.get("/track")
+            self.assertIn(b'id="configured-ad-provider"', custom_script_page.data)
+            self.assertIn(b'data-ad-placement="track_middle"', custom_script_page.data)
+        finally:
+            app.config.update(original)
 
 
 if __name__ == "__main__":

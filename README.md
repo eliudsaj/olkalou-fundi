@@ -69,6 +69,12 @@ The app serves an installable web manifest at `/manifest.json`, a root-scoped se
 
 Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
+## Local sponsors and advertising
+
+Admin users with management actions enabled can add, pause, or remove local sponsor banners and review each banner’s tracked clicks from the **Ads & Local Sponsors** dashboard section. Banners can appear on the home page, fundi directory, job tracker, and promo page. New deployments create the `sponsor_ad` table automatically without changing existing records. Sponsor destination links must use HTTPS.
+
+Optional ad network settings are `ADSENSE_CLIENT_ID` (for example `ca-pub-1234567890123456`) and `ADSENSE_SLOT_ID` for responsive AdSense slots, or `CUSTOM_AD_SCRIPT` for a trusted provider snippet such as Adsterra. Configure these only in the private Render environment settings; `CUSTOM_AD_SCRIPT` is inserted as executable markup. The app does not load third-party ad code when these values are blank. See `/privacy` for the data, cookie, and third-party advertising disclosures.
+
 ## IntaSend M-Pesa
 
 To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=false`, then provide real `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`, a public HTTPS `BASE_URL` (or use Render's `RENDER_EXTERNAL_URL`), a unique `SECRET_KEY` (at least 32 characters), and a unique `ADMIN_PASSWORD` (at least 12 characters). The app requests an STK Push and checks the payment status with IntaSend before revealing the customer’s number. `DEMO_MODE=true` keeps the public demo login available; demo admin sessions are read-only and customer numbers are masked. Use a private, strong `ADMIN_PASSWORD` for full admin access.

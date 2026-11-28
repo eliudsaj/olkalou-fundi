@@ -29,7 +29,7 @@ from flask import (
 )
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect, generate_csrf
-from sqlalchemy import event, func, inspect
+from sqlalchemy import event, func, inspect, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -146,6 +146,15 @@ app.config["BASE_URL"] = os.getenv(
 app.config["PUBLIC_SITE_URL"] = os.getenv(
     "PUBLIC_SITE_URL", "https://kazipro.elysee.co.ke"
 ).rstrip("/")
+adsense_client_id = os.getenv("ADSENSE_CLIENT_ID", "").strip()
+app.config["ADSENSE_CLIENT_ID"] = (
+    adsense_client_id if re.fullmatch(r"ca-pub-\d+", adsense_client_id) else ""
+)
+adsense_slot_id = os.getenv("ADSENSE_SLOT_ID", "").strip()
+app.config["ADSENSE_SLOT_ID"] = (
+    adsense_slot_id if adsense_slot_id.isdigit() else ""
+)
+app.config["CUSTOM_AD_SCRIPT"] = os.getenv("CUSTOM_AD_SCRIPT", "").strip()
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = app.config["BASE_URL"].startswith("https://")
@@ -271,6 +280,12 @@ MARKETING_SOURCE_LABELS = {
     "other": "Other",
 }
 MARKETING_INTERESTS = ("Need a Fundi", "Register as VTC Fundi")
+SPONSOR_PLACEMENTS = {
+    "home_middle": "Homepage · below services",
+    "directory_top": "Fundi directory · top",
+    "track_middle": "Job tracker · below form",
+    "promo_footer": "Promo page · footer",
+}
 
 
 @event.listens_for(Engine, "connect")
@@ -412,6 +427,22 @@ class MarketingLead(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
 
 
+class SponsorAd(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    business_name = db.Column(db.String(120), nullable=False)
+    tagline = db.Column(db.String(240), nullable=False)
+    phone = db.Column(db.String(16), nullable=False, default="")
+    whatsapp_url = db.Column(db.String(512), nullable=False, default="")
+    website_url = db.Column(db.String(512), nullable=False, default="")
+    badge_text = db.Column(
+        db.String(80), nullable=False, default="Sponsored · Ol Kalou Partner"
+    )
+    placement = db.Column(db.String(24), nullable=False, index=True)
+    clicks = db.Column(db.Integer, nullable=False, default=0)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
 @app.context_processor
 def inject_template_values():
     return {
@@ -421,7 +452,31 @@ def inject_template_values():
         "intasend_test_mode": app.config["INTASEND_TEST_MODE"],
         "mask_phone": mask_phone,
         "csrf_token": generate_csrf,
+        "adsense_client_id": app.config["ADSENSE_CLIENT_ID"],
+        "adsense_slot_id": app.config["ADSENSE_SLOT_ID"],
+        "custom_ad_script": app.config["CUSTOM_AD_SCRIPT"],
     }
+
+
+def active_sponsor_ads(placement):
+    return (
+        SponsorAd.query.filter_by(placement=placement, is_active=True)
+        .order_by(SponsorAd.id.asc())
+        .all()
+    )
+
+
+def valid_ad_destination(value):
+    try:
+        parts = urlsplit((value or "").strip())
+        return (
+            parts.scheme.lower() == "https"
+            and bool(parts.hostname)
+            and parts.username is None
+            and parts.password is None
+        )
+    except ValueError:
+        return False
 
 
 def valid_kenyan_phone(phone):
@@ -614,7 +669,38 @@ def home():
         urgencies=URGENCIES,
         marketing_source=current_marketing_source(),
         preselected_category=preselected_category,
+        sponsor_ads=active_sponsor_ads("home_middle"),
     )
+
+
+@app.get("/privacy")
+def privacy():
+    return render_template("privacy.html")
+
+
+@app.get("/ad-click/<int:ad_id>")
+def sponsor_ad_click(ad_id):
+    ad = SponsorAd.query.filter_by(id=ad_id, is_active=True).first_or_404()
+    target = request.args.get("target", "whatsapp")
+    if target == "whatsapp":
+        destination = ad.whatsapp_url
+    elif target == "website":
+        destination = ad.website_url
+    else:
+        abort(404)
+    if not valid_ad_destination(destination):
+        abort(404)
+
+    updated = db.session.execute(
+        update(SponsorAd)
+        .where(SponsorAd.id == ad.id, SponsorAd.is_active.is_(True))
+        .values(clicks=SponsorAd.clicks + 1)
+    )
+    if not updated.rowcount:
+        db.session.rollback()
+        abort(404)
+    db.session.commit()
+    return redirect(destination, code=302)
 
 
 @app.get("/manifest.json")
@@ -754,6 +840,7 @@ def promo():
                 "Captain",
             ],
         },
+        sponsor_ads=active_sponsor_ads("promo_footer"),
     )
 
 
@@ -865,6 +952,7 @@ def track():
         status_label=status_label,
         assigned_fundi=assigned_fundi,
         lookup_error=lookup_error,
+        sponsor_ads=active_sponsor_ads("track_middle"),
     )
 
 
@@ -1140,6 +1228,7 @@ def directory():
         selected_trade=selected_trade,
         selected_ward=selected_ward,
         completed_job_counts=completed_job_counts,
+        sponsor_ads=active_sponsor_ads("directory_top"),
     )
 
 
@@ -1418,12 +1507,14 @@ def admin():
     leads = Lead.query.order_by(Lead.created_at.desc()).all()
     fundis = Fundi.query.order_by(Fundi.created_at.desc()).all()
     pending_paybill_payments = []
+    sponsors = []
     if app.config["ALLOW_ADMIN_ACTIONS"] and not session.get("is_demo_admin"):
         pending_paybill_payments = (
             ManualPayment.query.filter_by(status="pending")
             .order_by(ManualPayment.created_at.asc())
             .all()
         )
+    sponsors = SponsorAd.query.order_by(SponsorAd.created_at.desc()).all()
     stats = {
         "trades": len(CATEGORY_CATALOG),
         "leads": Lead.query.count(),
@@ -1486,11 +1577,92 @@ def admin():
         leads=leads,
         fundis=fundis,
         pending_paybill_payments=pending_paybill_payments,
+        sponsors=sponsors,
+        sponsor_placements=SPONSOR_PLACEMENTS,
         stats=stats,
         marketing_stats=marketing_stats,
         source_breakdown=source_breakdown,
         top_requested_trades=TOP_REQUESTED_TRADES,
     )
+
+
+@app.post("/admin/sponsors")
+@admin_login_required
+def admin_sponsor_create():
+    business_name = request.form.get("business_name", "").strip()
+    tagline = request.form.get("tagline", "").strip()
+    phone = request.form.get("phone", "").strip()
+    whatsapp_url = request.form.get("whatsapp_url", "").strip()
+    website_url = request.form.get("website_url", "").strip()
+    badge_text = request.form.get("badge_text", "").strip()
+    placement = request.form.get("placement", "").strip()
+
+    if (
+        not business_name
+        or len(business_name) > 120
+        or not tagline
+        or len(tagline) > 240
+        or len(phone) > 16
+        or (phone and not valid_kenyan_phone(phone))
+        or len(whatsapp_url) > 512
+        or len(website_url) > 512
+        or len(badge_text) > 80
+        or placement not in SPONSOR_PLACEMENTS
+    ):
+        flash("Check the sponsor name, tagline, phone, and placement.", "error")
+        return redirect(url_for("admin") + "#sponsors")
+
+    if phone and not whatsapp_url:
+        message = urlencode({"text": f"Hello, I found {business_name} on KaziPro."})
+        whatsapp_url = f"https://wa.me/{normalize_phone(phone)}?{message}"
+    if (
+        not whatsapp_url
+        and not website_url
+        or (whatsapp_url and not valid_ad_destination(whatsapp_url))
+        or (website_url and not valid_ad_destination(website_url))
+    ):
+        flash("Add a valid HTTPS WhatsApp or website link for this sponsor.", "error")
+        return redirect(url_for("admin") + "#sponsors")
+
+    db.session.add(
+        SponsorAd(
+            business_name=business_name,
+            tagline=tagline,
+            phone=phone,
+            whatsapp_url=whatsapp_url,
+            website_url=website_url,
+            badge_text=badge_text or "Sponsored · Ol Kalou Partner",
+            placement=placement,
+        )
+    )
+    db.session.commit()
+    flash(f"Sponsor banner for {business_name} added.", "success")
+    return redirect(url_for("admin") + "#sponsors")
+
+
+@app.post("/admin/sponsors/<int:ad_id>/toggle")
+@admin_login_required
+def admin_sponsor_toggle(ad_id):
+    ad = db.session.get(SponsorAd, ad_id)
+    if not ad:
+        abort(404)
+    ad.is_active = not ad.is_active
+    db.session.commit()
+    flash(f"{ad.business_name} sponsor banner {'activated' if ad.is_active else 'paused'}.", "success")
+    return redirect(url_for("admin") + "#sponsors")
+
+
+@app.post("/admin/sponsors/<int:ad_id>/delete")
+@admin_login_required
+def admin_sponsor_delete(ad_id):
+    ad = db.session.get(SponsorAd, ad_id)
+    if not ad:
+        abort(404)
+    business_name = ad.business_name
+    db.session.delete(ad)
+    db.session.commit()
+    flash(f"{business_name} sponsor banner deleted.", "success")
+    return redirect(url_for("admin") + "#sponsors")
 
 
 def csv_safe(value):
@@ -1841,6 +2013,30 @@ def seed_database():
             ]
         if not sample_fundi.zones:
             sample_fundi.zones = SERVICE_ZONES
+
+    sample_sponsor_name = "Advertise Your Ol Kalou Shop Here"
+    if not SponsorAd.query.filter_by(business_name=sample_sponsor_name).first():
+        sponsor_message = urlencode(
+            {
+                "text": (
+                    "I’m interested in advertising my Ol Kalou business on KaziPro. "
+                    "Please share available packages and Paybill 522522, Account 7971204."
+                )
+            }
+        )
+        db.session.add(
+            SponsorAd(
+                business_name=sample_sponsor_name,
+                tagline=(
+                    "Reach local customers daily · Ask about sponsor packages "
+                    "via WhatsApp or Paybill 522522, Account 7971204."
+                ),
+                whatsapp_url=f"https://wa.me/?{sponsor_message}",
+                badge_text="Sponsored · Ol Kalou Partner",
+                placement="home_middle",
+                is_active=True,
+            )
+        )
     db.session.commit()
 
 

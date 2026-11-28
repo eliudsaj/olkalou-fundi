@@ -111,7 +111,75 @@
     <p class="field-hint mt-2">Visitor IDs are salted daily hashes; raw IP addresses and browser identifiers are not stored. CSV contact numbers are masked in read-only demo access.</p>
   </section>
 
-  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Fundi profiles <span>{{ fundis|length }}</span></a></div>
+  <section id="sponsors" class="analytics-card sponsor-manager mt-7">
+    <div class="section-title-row">
+      <div><p class="section-kicker">LOCAL BUSINESS PARTNERS</p><h2 class="section-title">Ads &amp; Local Sponsors</h2></div>
+      <span class="analytics-note">{{ sponsors|length }} sponsor banner{{ "" if sponsors|length == 1 else "s" }}</span>
+    </div>
+    {% if is_demo_admin or not allow_admin_actions %}
+    <div class="notice demo-mode-banner mt-4">Sponsor management is read-only. Sign in with an admin account that has management actions enabled to add or change banners.</div>
+    {% else %}
+    <form class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field-label">Business name
+        <input name="business_name" maxlength="120" required placeholder="e.g. Ol Kalou Hardware">
+      </label>
+      <label class="field-label">Banner tagline
+        <input name="tagline" maxlength="240" required placeholder="Quality mabati, cement &amp; plumbing pipes in Ol Kalou Town">
+      </label>
+      <label class="field-label">Kenyan phone (optional)
+        <input name="phone" type="tel" inputmode="numeric" pattern="(07|01)[0-9]{8}" maxlength="10" placeholder="0712 345 678">
+      </label>
+      <label class="field-label">WhatsApp URL (optional)
+        <input name="whatsapp_url" type="url" maxlength="512" placeholder="https://wa.me/254...">
+      </label>
+      <label class="field-label">Website URL (optional)
+        <input name="website_url" type="url" maxlength="512" placeholder="https://example.co.ke">
+      </label>
+      <label class="field-label">Placement
+        <select name="placement" required>
+          {% for key, label in sponsor_placements.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field-label">Badge (optional)
+        <input name="badge_text" maxlength="80" placeholder="Sponsored · Ol Kalou Partner">
+      </label>
+      <button class="button button-primary sponsor-submit" type="submit">Add sponsor banner</button>
+      <p class="field-hint">Use HTTPS links. If a valid phone is entered without a WhatsApp URL, KaziPro creates the WhatsApp link automatically.</p>
+    </form>
+    {% endif %}
+    <div class="table-wrap mt-5">
+      <table class="sponsor-admin-table">
+        <thead><tr><th>Business / tagline</th><th>Placement</th><th>Clicks</th><th>Status</th><th>Manage</th></tr></thead>
+        <tbody>
+        {% for sponsor in sponsors %}
+          <tr>
+            <td><strong>{{ sponsor.business_name }}</strong><small>{{ sponsor.tagline }}</small>{% if sponsor.phone %}<small>{{ sponsor.phone }}</small>{% endif %}</td>
+            <td>{{ sponsor_placements.get(sponsor.placement, sponsor.placement) }}</td>
+            <td><strong>{{ sponsor.clicks }}</strong></td>
+            <td><span class="status-pill {{ 'status-approved' if sponsor.is_active else 'status-rejected' }}">{{ "Active" if sponsor.is_active else "Paused" }}</span></td>
+            <td class="actions-cell">
+              {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
+              <form method="post" action="{{ url_for('admin_sponsor_toggle', ad_id=sponsor.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="table-action" type="submit">{{ "Pause" if sponsor.is_active else "Activate" }}</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_sponsor_delete', ad_id=sponsor.id) }}" data-confirm="Delete this sponsor banner?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="table-action danger" type="submit">Delete</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty-cell">No local sponsor banners yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Fundi profiles <span>{{ fundis|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
   <section id="leads" class="admin-section scroll-mt-5">
     <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
     <div class="table-wrap mt-4">

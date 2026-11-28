@@ -1,0 +1,31 @@
+{% for sponsor in sponsor_ads %}
+<article class="local-sponsor-card">
+  <div class="local-sponsor-copy">
+    <span class="local-sponsor-badge">{{ sponsor.badge_text }}</span>
+    <h2>{{ sponsor.business_name }}</h2>
+    <p>{{ sponsor.tagline }}</p>
+    {% if sponsor.phone %}<small>Local contact: {{ sponsor.phone }}</small>{% endif %}
+  </div>
+  <div class="local-sponsor-actions">
+    {% if sponsor.whatsapp_url %}
+    <a class="button button-whatsapp" href="{{ url_for('sponsor_ad_click', ad_id=sponsor.id, target='whatsapp') }}" rel="sponsored nofollow">WhatsApp inquiry</a>
+    {% endif %}
+    {% if sponsor.website_url %}
+    <a class="button button-outline" href="{{ url_for('sponsor_ad_click', ad_id=sponsor.id, target='website') }}" rel="sponsored nofollow">Visit website</a>
+    {% endif %}
+  </div>
+</article>
+{% endfor %}
+{% if adsense_client_id and adsense_slot_id %}
+<div class="network-ad-slot" data-ad-placement="{{ placement_key }}" aria-label="Advertisement">
+  <ins class="adsbygoogle"
+    style="display:block"
+    data-ad-client="{{ adsense_client_id }}"
+    data-ad-slot="{{ adsense_slot_id }}"
+    data-ad-format="auto"
+    data-full-width-responsive="true"></ins>
+</div>
+<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+{% elif custom_ad_script %}
+<div class="network-ad-slot" data-ad-placement="{{ placement_key }}" aria-label="Advertisement"></div>
+{% endif %}
