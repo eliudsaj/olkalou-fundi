@@ -29,6 +29,7 @@ from app import (
     Lead,
     MarketingLead,
     ManualPayment,
+    PROMO_VOICEOVER_SCRIPTS,
     SponsorAd,
     TRADE_BY_SLUG,
     Unlock,
@@ -107,6 +108,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Peter Maina", response.data)
         self.assertIn(b"Nyandarua VTC", response.data)
+        self.assertIn(b"VTC Graduate / NITA Certified", response.data)
+        self.assertIn(b"KaziPro Verified", response.data)
         self.assertIn(b"1</strong> completed jobs", response.data)
         self.assertNotIn(b"Unverified Fundi", response.data)
         self.assertIn(
@@ -222,6 +225,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                 "fundi_name": "Amina Wanjiru",
                 "phone": "0712345000",
                 "pin": "4567",
+                "training_background": "VTC Graduate / NITA Certified",
                 "certification": "NITA Grade II",
                 "institution": "Rurii VTC",
                 "trade_categories": ["Plumbing & Pipe Fitting"],
@@ -280,6 +284,57 @@ class PaybillWorkflowTests(unittest.TestCase):
                 Fundi.query.filter_by(phone="0700000000").one().credits,
                 initial_credits + 1,
             )
+
+    def test_site_trained_artisan_can_register_and_get_a_public_verification_badge(self):
+        registration_client = app.test_client()
+        token, registration_page = self.csrf_token(registration_client, "/fundis")
+        self.assertIn(b"On-Site / Apprenticeship Trained", registration_page)
+        registered = registration_client.post(
+            "/fundis",
+            data={
+                "csrf_token": token,
+                "action": "register",
+                "fundi_name": "James Njoroge",
+                "phone": "0712345001",
+                "pin": "4567",
+                "training_background": "On-Site / Apprenticeship Trained",
+                "trade_categories": ["Carpentry & Joinery"],
+                "service_zones": ["Engineer"],
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(registered.status_code, 200)
+        self.assertIn(b"James Njoroge", registered.data)
+        with app.app_context():
+            fundi = Fundi.query.filter_by(phone="0712345001").one()
+            fundi_id = fundi.id
+            self.assertEqual(
+                fundi.training_background, "On-Site / Apprenticeship Trained"
+            )
+            self.assertEqual(fundi.credential_label, "")
+
+        admin = app.test_client()
+        token, _ = self.csrf_token(admin, "/admin")
+        admin.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        token, _ = self.csrf_token(admin, "/admin")
+        verified = admin.post(
+            f"/admin/fundis/{fundi_id}/verify",
+            data={"csrf_token": token, "verified": "true"},
+        )
+        self.assertEqual(verified.status_code, 302)
+
+        profile = registration_client.get(f"/fundi/{fundi_id}")
+        self.assertIn(b"KaziPro verified artisan", profile.data)
+        self.assertIn(b"On-Site / Apprenticeship Trained", profile.data)
+        directory = app.test_client().get("/directory")
+        self.assertIn(b"James Njoroge", directory.data)
+        self.assertIn(b"On-Site / Apprenticeship Trained", directory.data)
 
     def setUp(self):
         limiter.enabled = False
@@ -485,7 +540,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(manifest_response.status_code, 200)
         self.assertEqual(manifest_response.mimetype, "application/manifest+json")
         manifest = manifest_response.get_json()
-        self.assertEqual(manifest["name"], "KaziPro — Service Pros Across Kenya")
+        self.assertEqual(manifest["name"], "KaziPro — Ol Kalou & Nyandarua Artisans")
         self.assertEqual(manifest["short_name"], "KaziPro")
         self.assertEqual(manifest["start_url"], "/?source=pwa")
         self.assertEqual(
@@ -506,7 +561,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v3", service_worker.data)
+        self.assertIn(b"kazipro-static-v4", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Browser Job Alerts", portal.data)
@@ -654,7 +709,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             response.data,
         )
         self.assertIn(
-            b'content="KaziPro Promo Kit | Service Pros Across Kenya"',
+            b'content="KaziPro | Ol Kalou &amp; Nyandarua Certified VTC &amp; Site-Trained Artisans"',
             response.data,
         )
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
@@ -693,14 +748,31 @@ class PaybillWorkflowTests(unittest.TestCase):
                 "Agribusiness",
             ],
         )
+
+        for duration, script in PROMO_VOICEOVER_SCRIPTS.items():
+            self.assertIn("Ol Kalou", script, str(duration))
+            self.assertIn("Nyandarua", script, str(duration))
+            self.assertIn("site-trained", script.lower(), str(duration))
+        for area in (
+            "Rurii",
+            "Passenga",
+            "Gichungo",
+            "Captain",
+            "Kaimbaga",
+            "Mirangine",
+            "Engineer",
+            "Nyahururu",
+        ):
+            self.assertIn(area, PROMO_VOICEOVER_SCRIPTS[30])
+        self.assertIn("M-Pesa Paybill 522522", PROMO_VOICEOVER_SCRIPTS[30])
         self.assertEqual(
             config["areas"],
             [
-                "Ol Kalou · Nyandarua",
-                "Nyahururu · Laikipia",
-                "Nakuru · Nakuru",
-                "Nairobi · Nairobi",
-                "Mombasa · Mombasa",
+                "Ol Kalou Town · Rurii",
+                "Passenga · Gichungo",
+                "Captain · Kaimbaga",
+                "Mirangine · Engineer",
+                "Nyahururu · Nyandarua",
             ],
         )
 
@@ -995,7 +1067,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             homepage.data,
         )
         self.assertIn(b"Browse Pros", homepage.data)
-        self.assertIn(b"Service Pros Across Kenya", homepage.data)
+        self.assertIn(b"Certified VTC &amp; Site-Trained Artisans in Ol Kalou &amp; Nyandarua", homepage.data)
         self.assertIn(b'id="kenya-locations"', homepage.data)
         self.assertIn(b'value="Nairobi"', homepage.data)
 
@@ -1063,7 +1135,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             titles.add(title)
             self.assertGreaterEqual(len(description), 140, path)
             self.assertLessEqual(len(description), 155, path)
-            self.assertIn("Kenya", description, path)
+            self.assertIn("Ol Kalou", description, path)
             expected_canonical = (
                 "https://kazipro.elysee.co.ke/"
                 if path == "/"
@@ -1084,7 +1156,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         trade_slug = next(slug for slug, value in TRADE_BY_SLUG.items() if value == trade)
         landing = client.get(f"/services/{trade_slug}")
         self.assertIn(
-            b"Plumbing &amp; Pipe Fitting near you across Kenya",
+            b"Plumbing &amp; Pipe Fitting artisans in Ol Kalou &amp; Nyandarua",
             landing.data,
         )
         self.assertIn(
@@ -1096,7 +1168,10 @@ class PaybillWorkflowTests(unittest.TestCase):
     def test_printable_poster_renders_all_trades_and_qr_target(self):
         response = app.test_client().get("/poster")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"NEED A TRUSTED SERVICE PRO NEAR YOU?", response.data)
+        self.assertIn(
+            b"NEED A TRUSTED ARTISAN IN OL KALOU &amp; NYANDARUA?",
+            response.data,
+        )
         self.assertIn(b"SCAN TO BOOK", response.data)
         self.assertIn(
             b'data-qr-url="https://kazipro.elysee.co.ke/?utm_source=poster_qr"',

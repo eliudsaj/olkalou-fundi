@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Service Pro Portal | KaziPro{% endblock %}
+{% block title %}Artisan Portal | KaziPro Ol Kalou & Nyandarua{% endblock %}
 {% block content %}
 <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
   {% if demo_mode %}
@@ -8,9 +8,9 @@
   {% if not fundi %}
   <div class="mx-auto max-w-5xl">
     <div class="mb-8 text-center">
-      <p class="section-kicker justify-center">SKILLED WORK. TRUSTED CONNECTIONS.</p>
-      <h1 class="page-title mt-2">Grow your Service Pro business across Kenya.</h1>
-      <p class="muted mx-auto mt-3 max-w-2xl">Create your profile, share your VTC credentials, and connect with customers near you. Get two trial credits after verification.</p>
+      <p class="section-kicker justify-center">VTC SKILLS · NITA TRADE TESTS · HANDS-ON EXPERIENCE</p>
+      <h1 class="page-title mt-2">Grow your artisan business in Ol Kalou &amp; Nyandarua.</h1>
+      <p class="muted mx-auto mt-3 max-w-2xl">KaziPro welcomes ready-to-work VTC graduates, NITA trade-tested technicians, and skilled artisans trained hands-on at local job sites and workshops. Get two trial credits after verification.</p>
     </div>
     <div class="grid items-start gap-5 lg:grid-cols-[.8fr_1.2fr]">
       <div class="booking-card">
@@ -31,22 +31,29 @@
           <div><p class="section-kicker">JOIN THE NETWORK</p><h2 class="mt-2">Build your professional profile</h2></div>
           <span class="free-pill">2 trial credits after approval</span>
         </div>
-        <p class="muted mb-5 mt-2 text-sm">Tell customers what you do, where you work, and what training you’ve completed.</p>
+        <p class="muted mb-5 mt-2 text-sm">Tell customers what you do, where you work, and how you learned your trade.</p>
         <form method="post" class="space-y-5">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="register">
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="field-label">Your name<input name="fundi_name" maxlength="80" autocomplete="name" placeholder="e.g. Peter Maina" required></label>
             <label class="field-label">Phone number<input name="phone" type="tel" inputmode="numeric" pattern="(07|01)[0-9]{8}" placeholder="07XX XXX XXX" required></label>
-            <label class="field-label">VTC / NITA qualification
+            <label class="field-label sm:col-span-2">Training background
+              <select name="training_background" required>
+                <option value="">Choose your training background</option>
+                {% for background in training_backgrounds %}<option>{{ background }}</option>{% endfor %}
+              </select>
+              <span class="field-hint">Choose VTC/NITA training, hands-on apprenticeship, or both.</span>
+            </label>
+            <label class="field-label">VTC / NITA qualification <span class="field-hint">Required for VTC/NITA and combined backgrounds.</span>
               <select name="certification">
                 <option value="">Choose if applicable</option>
                 <option>NITA Grade III</option><option>NITA Grade II</option><option>NITA Grade I</option>
                 <option>Artisan Certificate</option><option>VTC Certificate</option><option>Other certification</option>
               </select>
             </label>
-            <label class="field-label">Training institution
+            <label class="field-label">Training institution / workshop
               <input name="institution" maxlength="120" placeholder="e.g. Nyandarua VTC">
-              <span class="field-hint">Add your qualification or institution (at least one is required).</span>
+              <span class="field-hint">For hands-on learning, add your workshop or job-site mentor if you wish.</span>
             </label>
             <label class="field-label">Referral Code <span class="field-hint">Optional — enter a fellow Service Pro’s invite code.</span>
               <input name="referral_code" value="{{ referral_code }}" maxlength="10" pattern="OKF-[A-HJ-NP-Z2-9]{6}" placeholder="OKF-ABC234" autocapitalize="characters">
@@ -71,7 +78,7 @@
               {% endfor %}
             </div>
           </fieldset>
-          <button class="button button-primary w-full" type="submit">Create my Service Pro profile <span aria-hidden="true">→</span></button>
+          <button class="button button-primary w-full" type="submit">Create my artisan profile <span aria-hidden="true">→</span></button>
           <p class="privacy-note">New accounts are reviewed before lead contacts can be unlocked.</p>
         </form>
       </div>
@@ -80,9 +87,9 @@
   {% else %}
   <div class="portal-topline">
     <div>
-      <p class="section-kicker">SERVICE PRO LEAD BOARD · KENYA</p>
+      <p class="section-kicker">ARTISAN LEAD BOARD · OL KALOU &amp; NYANDARUA</p>
       <h1 class="page-title mt-1">Habari, {{ fundi.fundi_name or "Service Pro" }}.</h1>
-      <p class="muted mt-1">{{ fundi.phone }} · {{ fundi.credential_label or "Add your VTC credentials to your profile" }}</p>
+      <p class="muted mt-1">{{ fundi.phone }} · {{ fundi.training_background or "Add your training background" }}{% if fundi.credential_label %} · {{ fundi.credential_label }}{% endif %}</p>
     </div>
     <form method="post" action="{{ url_for('fundi_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-light" type="submit">Log out</button></form>
   </div>
@@ -130,6 +137,14 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="field-label">Your name<input name="fundi_name" value="{{ fundi.fundi_name }}" maxlength="80" required></label>
         <div class="grid gap-3 sm:grid-cols-2">
+          <label class="field-label sm:col-span-2">Training background
+            <select name="training_background" required>
+              <option value="">Choose your training background</option>
+              {% for background in training_backgrounds %}
+              <option {% if fundi.training_background == background %}selected{% endif %}>{{ background }}</option>
+              {% endfor %}
+            </select>
+          </label>
           <label class="field-label">VTC / NITA qualification
             <select name="certification"><option value="">Not listed</option>
               {% for certification in ["NITA Grade III", "NITA Grade II", "NITA Grade I", "Artisan Certificate", "VTC Certificate", "Other certification"] %}

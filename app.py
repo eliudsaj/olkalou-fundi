@@ -311,6 +311,11 @@ CATEGORY_CATALOG = [
     },
 ]
 CATEGORIES = [category["name"] for category in CATEGORY_CATALOG]
+TRAINING_BACKGROUNDS = (
+    "VTC Graduate / NITA Certified",
+    "On-Site / Apprenticeship Trained",
+    "Both VTC & Site Experience",
+)
 CATEGORY_BY_NAME = {category["name"]: category for category in CATEGORY_CATALOG}
 TRADE_BY_SLUG = {
     re.sub(r"[^a-z0-9]+", "-", category.lower()).strip("-"): category
@@ -349,24 +354,25 @@ LOCAL_SERVICE_ZONES = [
     "Captain",
     "Kaimbaga",
     "Mirangine",
+    "Engineer",
 ]
 SERVICE_ZONES = LOCAL_SERVICE_ZONES + KENYA_LOCATIONS
 SEO_PAGE_META = {
     "home": (
-        "Book a Trusted Service Pro Near You | KaziPro Kenya",
-        "Find a verified Service Pro near you across Kenya, from Nairobi and Mombasa to Nyahururu and Nakuru. Book VTC-trained specialists privately on KaziPro.",
+        "Certified VTC & Site-Trained Artisans in Ol Kalou & Nyandarua | KaziPro",
+        "Certified VTC & site-trained artisans in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, Engineer, Nyahururu.",
     ),
     "directory": (
-        "Browse Verified Service Pros Across Kenya | KaziPro",
-        "Browse verified Service Pros across Kenya, from Nairobi and Mombasa to Nyahururu, Nakuru, Nyeri, Kisumu and more. Compare VTC-trained specialists by trade.",
+        "Browse Certified VTC & Site-Trained Artisans | KaziPro",
+        "Browse verified VTC and site-trained artisans in Ol Kalou & Nyandarua: Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, Engineer & Nyahururu.",
     ),
     "track": (
-        "Track Your Service Request Across Kenya | KaziPro",
-        "Track a KaziPro service request anywhere across Kenya. Use your phone and tracking code to see when a verified specialist claims or completes your job.",
+        "Track Your Artisan Request in Ol Kalou & Nyandarua | KaziPro",
+        "Track your artisan request in Ol Kalou & Nyandarua. Enter your phone and code to see when a verified local specialist accepts or completes the job.",
     ),
     "promo": (
-        "KaziPro Promo Kit | Service Pros Across Kenya",
-        "Share KaziPro across Kenya with ready-to-post captions, a downloadable flyer and a narrated promo video for customers and skilled Service Pros near you.",
+        "KaziPro | Ol Kalou & Nyandarua Certified VTC & Site-Trained Artisans",
+        "Share KaziPro's certified VTC and site-trained artisans across Ol Kalou and Nyandarua with local captions, printable flyer and narrated promo video.",
     ),
 }
 AREAS = SERVICE_ZONES + ["Kwa Haraka", "Kasuku", "Boiman", "Silibwet"]
@@ -435,6 +441,7 @@ class Fundi(db.Model):
     phone = db.Column(db.String(10), unique=True, nullable=False, index=True)
     fundi_name = db.Column(db.String(80), nullable=False, default="")
     trade_categories = db.Column(db.Text, nullable=False, default="[]")
+    training_background = db.Column(db.String(80), nullable=False, default="")
     certification = db.Column(db.String(120), nullable=False, default="")
     institution = db.Column(db.String(120), nullable=False, default="")
     service_zones = db.Column(db.Text, nullable=False, default="[]")
@@ -568,34 +575,49 @@ def build_seo_metadata():
     if request.endpoint == "trade_service_page":
         trade = TRADE_BY_SLUG.get((request.view_args or {}).get("trade_slug", ""))
         if trade:
-            title = f"{trade} Near You Across Kenya | KaziPro"
+            title = f"{trade} Artisans in Ol Kalou & Nyandarua | KaziPro"
             description = (
-                f"Find {TRADE_SEO_LABELS[trade]} specialists near you across Kenya. "
-                "Book trusted VTC-trained local experts in your town or county with KaziPro today."
+                f"Find {TRADE_SEO_LABELS[trade]} artisans near you in Ol Kalou & Nyandarua. "
+                "Certified VTC, NITA and site-trained experts. Book with KaziPro today."
             )
         else:
             title, description = (
-                "Trusted Service Pros Near You | KaziPro",
-                "Find verified VTC-trained specialists near you across Kenya on KaziPro. Browse services, choose your location and book a trusted Pro today.",
+                "Trusted Artisans in Ol Kalou & Nyandarua | KaziPro",
+                "Find certified VTC and site-trained artisans in Ol Kalou and Nyandarua. Browse local trades and book a trusted KaziPro artisan today.",
             )
     else:
         title, description = SEO_PAGE_META.get(
             request.endpoint,
             (
-                "KaziPro — Trusted VTC Service Pros Across Kenya",
-                "Connect with trusted VTC-trained Service Pros and local specialists across Kenya on KaziPro. Choose your county or town and request a service.",
+                "KaziPro — Ol Kalou & Nyandarua Certified VTC & Site-Trained Artisans",
+                "Find certified VTC graduates, NITA technicians and site-trained artisans in Ol Kalou & Nyandarua. Browse local trades and connect on KaziPro.",
             ),
         )
 
-    areas_served = {"@type": "Country", "name": "Kenya"}
+    areas_served = [
+        {"@type": "AdministrativeArea", "name": area}
+        for area in (
+            "Ol Kalou Town",
+            "Rurii",
+            "Passenga",
+            "Gichungo",
+            "Captain",
+            "Kaimbaga",
+            "Mirangine",
+            "Engineer",
+            "Nyahururu",
+            "Nyandarua County",
+        )
+    ]
     business_id = f"{site_url}/#localbusiness"
     business = {
         "@type": "LocalBusiness",
         "@id": business_id,
-        "name": "KaziPro — Trusted VTC Service Pros Across Kenya",
+        "name": "KaziPro — Ol Kalou & Nyandarua Certified VTC & Site-Trained Artisans",
         "description": (
-            "KaziPro connects customers with verified VTC-trained Service Pros and "
-            "specialists across Kenya."
+            "KaziPro connects customers with ready-to-work VTC graduates, NITA "
+            "trade-tested technicians, and experienced site-trained artisans in "
+            "Ol Kalou and Nyandarua."
         ),
         "url": f"{site_url}/",
         "image": (
@@ -607,8 +629,8 @@ def build_seo_metadata():
     service = {
         "@type": "Service",
         "@id": f"{canonical_url}#service",
-        "name": f"{trade} near you across Kenya" if trade else title,
-        "serviceType": trade or "VTC-trained Service Pro booking and connection",
+        "name": f"{trade} artisans in Ol Kalou and Nyandarua" if trade else title,
+        "serviceType": trade or "VTC-certified and site-trained artisan booking",
         "description": description,
         "url": canonical_url,
         "provider": {"@id": business_id},
@@ -630,6 +652,7 @@ def inject_template_values():
     return {
         "dev_mode": app.config["DEV_MODE"],
         "demo_mode": app.config["DEMO_MODE"],
+        "training_backgrounds": TRAINING_BACKGROUNDS,
         "allow_admin_actions": app.config["ALLOW_ADMIN_ACTIONS"],
         "intasend_test_mode": app.config["INTASEND_TEST_MODE"],
         "mask_phone": mask_phone,
@@ -818,13 +841,20 @@ def matching_lead_count(fundi):
     )
 
 
-def validate_fundi_profile(name, trades, certification, institution, zones):
+def validate_fundi_profile(
+    name, trades, training_background, certification, institution, zones
+):
     return (
         bool(name)
         and len(name) <= 80
         and bool(trades)
         and all(trade in CATEGORIES for trade in trades)
-        and (bool(certification) or bool(institution))
+        and training_background in TRAINING_BACKGROUNDS
+        and (
+            training_background == "On-Site / Apprenticeship Trained"
+            or bool(certification)
+            or bool(institution)
+        )
         and len(certification) <= 120
         and len(institution) <= 120
         and bool(zones)
@@ -987,9 +1017,9 @@ def sponsor_ad_click(ad_id):
 @app.get("/manifest.json")
 def web_manifest():
     response = jsonify(
-        name="KaziPro — Service Pros Across Kenya",
+        name="KaziPro — Ol Kalou & Nyandarua Artisans",
         short_name="KaziPro",
-        description="Trusted VTC Service Pros and specialists near you across Kenya.",
+        description="Certified VTC and site-trained artisans in Ol Kalou and Nyandarua.",
         id="/",
         start_url="/?source=pwa",
         scope="/",
@@ -1053,20 +1083,20 @@ def promo():
             "path": "/",
             "text_template": (
                 "Need a trusted plumber, electrician, welder, mechanic, or other skilled "
-                "Service Pro near you? KaziPro connects homes, farms, and businesses across "
-                "Kenya with verified VTC-trained specialists. Choose your town, post your "
-                "job in minutes, and get connected: {url}"
+                "artisan in Ol Kalou or Nyandarua? KaziPro connects you with certified "
+                "VTC graduates, NITA trade-tested technicians, and experienced site-trained "
+                "artisans. Choose your area and post your job: {url}"
             ),
         },
         {
-            "title": "For VTC Graduates & Skilled Pros",
-            "audience": "Recruiting service professionals",
+            "title": "For VTC Graduates & Site-Trained Artisans",
+            "audience": "Welcoming local artisans",
             "path": "/fundis",
             "text_template": (
-                "Are you a VTC graduate or skilled Service Pro in Kenya? Join KaziPro "
-                "to showcase your trade, service areas, and credentials to nearby customers. "
-                "Verified new Pros can get 2 free trial credits to explore real leads. "
-                "Create your profile: {url}"
+                "Are you a ready-to-work VTC graduate, NITA trade-tested technician, or "
+                "hands-on artisan trained at a local job site or workshop in Ol Kalou or "
+                "Nyandarua? Join KaziPro to showcase your skills and service areas. New "
+                "artisans can get 2 trial credits after verification: {url}"
             ),
         },
         {
@@ -1074,9 +1104,9 @@ def promo():
             "audience": "Short-form social post",
             "path": "/",
             "text_template": (
-                "KaziPro: your next trusted Service Pro is near you! Find VTC-trained "
-                "plumbers, electricians, welders, mechanics and more across Kenya. Book "
-                "in minutes: {url} #KaziPro #AcrossKenya #VTCKenya #SupportLocalPros"
+                "KaziPro connects Ol Kalou & Nyandarua with Certified VTC & Site-Trained "
+                "Artisans. Find VTC graduates, NITA technicians and hands-on local talent. "
+                "Book today: {url} #KaziPro #Nyandarua #SupportLocalArtisans"
             ),
         },
     ]
@@ -1113,11 +1143,11 @@ def promo():
                 "Agribusiness",
             ],
             "areas": [
-                "Ol Kalou · Nyandarua",
-                "Nyahururu · Laikipia",
-                "Nakuru · Nakuru",
-                "Nairobi · Nairobi",
-                "Mombasa · Mombasa",
+                "Ol Kalou Town · Rurii",
+                "Passenga · Gichungo",
+                "Captain · Kaimbaga",
+                "Mirangine · Engineer",
+                "Nyahururu · Nyandarua",
             ],
         },
         sponsor_ads=active_sponsor_ads("promo_footer"),
@@ -1126,28 +1156,27 @@ def promo():
 
 PROMO_VOICEOVER_SCRIPTS = {
     15: (
-        "Need a trusted Service Pro near you? Connect with verified VTC technicians, "
-        "plumbers, electricians, welders, and mechanics across Kenya in minutes on "
-        "KaziPro. Book fast and safely at kazipro.elysee.co.ke today!"
+        "Looking for a trusted artisan in Ol Kalou or Nyandarua? KaziPro connects you "
+        "with certified VTC graduates, NITA trade-tested technicians, and experienced "
+        "site-trained artisans. Book at kazipro.elysee.co.ke today!"
     ),
     30: (
-        "Looking for a reliable specialist near you? KaziPro connects homeowners, "
-        "farms, and businesses across Kenya directly with verified VTC-trained Service "
-        "Pros across eleven skilled trades—from plumbing and solar installation to "
-        "welding, carpentry, and auto repair. Choose your service, select your location, "
-        "and submit your job with your number kept private. Skilled Pros can also "
-        "register and unlock real leads via M-Pesa Paybill 522522. Visit "
-        "kazipro.elysee.co.ke today!"
+        "Welcome to KaziPro, connecting Ol Kalou and Nyandarua with certified VTC and "
+        "site-trained artisans. Find ready-to-work VTC graduates, NITA trade-tested "
+        "technicians, and skilled people trained hands-on at local job sites and workshops. "
+        "We serve Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, "
+        "Engineer, and Nyahururu. Post a job privately and connect at kazipro.elysee.co.ke. "
+        "Artisans can register and purchase lead credits through M-Pesa Paybill 522522."
     ),
     45: (
-        "Welcome to KaziPro—Kenya's trusted marketplace for verified local Service "
-        "Pros. Whether you need an urgent plumber, a certified solar technician, a "
-        "metal fabricator, or a vehicle mechanic near you, simply pick your service "
-        "category, choose your county or town, and post your job in seconds with your "
-        "phone number kept private. Verified VTC specialists review incoming requests "
-        "on the Pro Portal and unlock customer contacts easily via M-Pesa Paybill "
-        "522522, Account 7971204. Install the KaziPro web app or book a Pro near you "
-        "now at kazipro.elysee.co.ke!"
+        "KaziPro connects customers with certified VTC and site-trained artisans in "
+        "Ol Kalou and Nyandarua. Find ready-to-work VTC graduates, NITA trade-tested "
+        "technicians, and experienced people trained hands-on at local job sites and "
+        "workshops. Whether you need a plumber, electrician, welder, mechanic, or another "
+        "specialist, post your request privately and choose your area. We serve Ol Kalou "
+        "Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, Engineer, and "
+        "Nyahururu. Artisans can create a profile and use M-Pesa Paybill 522522 to "
+        "purchase lead credits. Book or register at kazipro.elysee.co.ke today!"
     ),
 }
 
@@ -1202,7 +1231,7 @@ def promo_voiceover():
         return jsonify(error="Choose a voiceover duration of 15, 30, or 45 seconds."), 400
 
     cache_path = os.path.join(
-        tempfile.gettempdir(), f"kazipro-promo-voiceover-v2-{duration}.mp3"
+        tempfile.gettempdir(), f"kazipro-promo-voiceover-v3-{duration}.mp3"
     )
     if not os.path.isfile(cache_path) or os.path.getsize(cache_path) == 0:
         temporary_path = f"{cache_path}.{uuid.uuid4().hex}.tmp"
@@ -1368,14 +1397,17 @@ def fundis():
         if action == "register":
             name = request.form.get("fundi_name", "").strip()
             trades = request.form.getlist("trade_categories")
+            training_background = request.form.get("training_background", "").strip()
             certification = request.form.get("certification", "").strip()
             institution = request.form.get("institution", "").strip()
             zones = request.form.getlist("service_zones")
             referral_code = request.form.get("referral_code", "").strip().upper()
             referrer = None
-            if not validate_fundi_profile(name, trades, certification, institution, zones):
+            if not validate_fundi_profile(
+                name, trades, training_background, certification, institution, zones
+            ):
                 flash(
-                    "Add your name, at least one trade and service zone, and a VTC/NITA credential or institution.",
+                    "Add your name, trade, service zone, and training background. VTC/NITA and combined backgrounds also need a qualification or institution.",
                     "error",
                 )
                 return redirect(url_for("fundis"))
@@ -1387,6 +1419,7 @@ def fundis():
             fundi = Fundi(
                 phone=phone,
                 fundi_name=name,
+                training_background=training_background,
                 certification=certification,
                 institution=institution,
                 pin_hash=generate_password_hash(pin),
@@ -1429,14 +1462,18 @@ def fundis():
     paybill_leads = []
     if fundi:
         trades = ", ".join(fundi.trades) or "local"
-        credentials = fundi.credential_label or "VTC-trained service professional"
+        credentials = " · ".join(
+            value
+            for value in (fundi.training_background, fundi.credential_label)
+            if value
+        ) or "experienced local artisan"
         profile_url = (
             f"{request.host_url.rstrip('/')}"
             f"{url_for('public_fundi_profile', fundi_id=fundi.id)}"
         )
         share_message = (
-            f"Habari! Need a trusted, VTC-trained {trades} Service Pro near you? "
-            f"I am {fundi.fundi_name or 'your local Service Pro'} ({credentials}). "
+            f"Habari! Need a trusted {trades} artisan in Ol Kalou or Nyandarua? "
+            f"I am {fundi.fundi_name or 'your local artisan'} ({credentials}). "
             "Quality work, fair rates, and fast response. Book me directly on KaziPro "
             f"here: {profile_url}"
         )
@@ -1445,8 +1482,8 @@ def fundis():
             f"{url_for('fundis', referral_code=fundi.referral_code)}"
         )
         referral_message = (
-            f"Habari! I am {fundi.fundi_name or 'a local Service Pro'}, a VTC-trained "
-            f"{trades} specialist in Kenya. Join KaziPro and enter my referral "
+            f"Habari! I am {fundi.fundi_name or 'a local artisan'}, a {trades} "
+            "artisan serving Ol Kalou and Nyandarua. Join KaziPro and enter my referral "
             f"code {fundi.referral_code} when you register. I receive one free lead "
             f"credit after your profile is verified. Sign up here: {referral_url}"
         )
@@ -1584,14 +1621,22 @@ def update_fundi_profile():
         abort(401)
     name = request.form.get("fundi_name", "").strip()
     trades = request.form.getlist("trade_categories")
+    training_background = request.form.get("training_background", "").strip()
     certification = request.form.get("certification", "").strip()
     institution = request.form.get("institution", "").strip()
     zones = request.form.getlist("service_zones")
-    if not validate_fundi_profile(name, trades, certification, institution, zones):
-        flash("Complete your name, trade, credential or institution, and service zones.", "error")
+    if not validate_fundi_profile(
+        name, trades, training_background, certification, institution, zones
+    ):
+        flash(
+            "Complete your name, trades, service zones, and training background. "
+            "VTC/NITA and combined backgrounds also need a qualification or institution.",
+            "error",
+        )
         return redirect(url_for("fundis"))
     fundi.fundi_name = name
     fundi.trades = trades
+    fundi.training_background = training_background
     fundi.certification = certification
     fundi.institution = institution
     fundi.zones = zones
@@ -2394,6 +2439,7 @@ def migrate_schema():
         "fundi": {
             "fundi_name": "VARCHAR(80) NOT NULL DEFAULT ''",
             "trade_categories": "TEXT NOT NULL DEFAULT '[]'",
+            "training_background": "VARCHAR(80) NOT NULL DEFAULT ''",
             "certification": "VARCHAR(120) NOT NULL DEFAULT ''",
             "institution": "VARCHAR(120) NOT NULL DEFAULT ''",
             "service_zones": "TEXT NOT NULL DEFAULT '[]'",
@@ -2519,6 +2565,7 @@ def seed_database():
         sample_fundi = Fundi(
             phone="0700000000",
             fundi_name="Peter Maina",
+            training_background="VTC Graduate / NITA Certified",
             certification="NITA Grade II",
             institution="Nyandarua VTC",
             pin_hash=generate_password_hash("1234"),
@@ -2536,6 +2583,9 @@ def seed_database():
         db.session.add(sample_fundi)
     else:
         sample_fundi.fundi_name = sample_fundi.fundi_name or "Peter Maina"
+        sample_fundi.training_background = (
+            sample_fundi.training_background or "VTC Graduate / NITA Certified"
+        )
         sample_fundi.certification = sample_fundi.certification or "NITA Grade II"
         sample_fundi.institution = sample_fundi.institution or "Nyandarua VTC"
         if not sample_fundi.trades:

@@ -5,7 +5,7 @@
 {% if not is_admin %}
   <div class="booking-card mx-auto max-w-md">
     <p class="section-kicker">ADMIN ACCESS</p><h1 class="page-title text-3xl">Sign in to manage</h1>
-    <p class="muted mb-5 mt-2 text-sm">Review customer requests, VTC providers and marketplace activity across Kenya.</p>
+    <p class="muted mb-5 mt-2 text-sm">Review customer requests, artisan training backgrounds, and marketplace activity across Ol Kalou &amp; Nyandarua.</p>
     <form id="admin-login-form" method="post" class="space-y-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="demo_login" value="false">
@@ -238,7 +238,7 @@
       {% for fundi in fundis %}
         <tr>
           <td><strong>{{ fundi.fundi_name or "Name not provided" }}</strong><small>{{ fundi.phone }} · Joined {{ fundi.created_at.strftime("%d %b %Y") }}</small></td>
-          <td>{{ fundi.trades|join(", ") or "Trades not selected" }}<small>{{ fundi.credential_label or "Credential not provided" }}</small></td>
+          <td>{{ fundi.trades|join(", ") or "Trades not selected" }}<small>{{ fundi.training_background or "Training background not selected" }}{% if fundi.credential_label %} · {{ fundi.credential_label }}{% endif %}</small></td>
           <td>{{ fundi.zones|join(", ") or "Zones not selected" }}</td>
           <td>{{ fundi.credits }}</td>
           <td>

@@ -3,9 +3,9 @@
 {% block content %}
 <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
   <div class="directory-intro">
-    <p class="section-kicker">SKILLED PROS, VERIFIED FOR YOU</p>
-    <h1 class="page-title mt-2">Meet verified Service Pros near you.</h1>
-    <p class="muted mt-3 max-w-2xl">Browse VTC-trained and certified specialists across Kenya by trade and service area. Your number stays private until a Pro unlocks your request.</p>
+    <p class="section-kicker">OL KALOU &amp; NYANDARUA · LOCALLY VERIFIED</p>
+    <h1 class="page-title mt-2">Certified VTC &amp; Site-Trained Artisans</h1>
+    <p class="muted mt-3 max-w-2xl">Browse ready-to-work VTC graduates, NITA trade-tested technicians, and experienced artisans trained hands-on at local job sites and workshops across Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, Engineer, and Nyahururu.</p>
   </div>
 
   {% set placement_key = "directory_top" %}
@@ -33,7 +33,7 @@
   </div>
 
   <div class="directory-results-heading">
-    <h2>{{ fundis|length }} verified {{ "Service Pro" if fundis|length == 1 else "Service Pros" }}</h2>
+    <h2>{{ fundis|length }} verified {{ "artisan" if fundis|length == 1 else "artisans" }}</h2>
     {% if selected_trade or selected_ward %}
     <a class="directory-clear" href="{{ url_for('directory') }}">Clear filters</a>
     {% endif %}
@@ -44,10 +44,11 @@
     <article class="directory-card">
       <div class="directory-card-top">
         <div class="directory-avatar" aria-hidden="true">{{ (fundi.fundi_name or "F")[:1]|upper }}</div>
-        <span class="directory-verified">✓ Verified</span>
+        <span class="directory-verified">✓ KaziPro Verified</span>
       </div>
-      <h3>{{ fundi.fundi_name or "Service Pro" }}</h3>
+      <h3>{{ fundi.fundi_name or "Artisan" }}</h3>
       <p class="directory-credential">{{ fundi.credential_label or "Verified service professional" }}</p>
+      <span class="training-background-badge">{{ fundi.training_background or "Training background not listed" }}</span>
       <div class="directory-detail">
         <h4>Trades offered</h4>
         <div class="profile-chip-list">
@@ -64,12 +65,12 @@
         <span><strong>{{ completed_job_counts.get(fundi.id, 0) }}</strong> completed jobs</span>
         <a class="directory-profile-link" href="{{ url_for('public_fundi_profile', fundi_id=fundi.id) }}">View profile</a>
       </div>
-      <a class="button button-primary directory-request" href="{{ url_for('home', category=fundi.trades[0]) if fundi.trades else url_for('home') }}#booking-form">Request This Pro <span aria-hidden="true">→</span></a>
+      <a class="button button-primary directory-request" href="{{ url_for('home', category=fundi.trades[0]) if fundi.trades else url_for('home') }}#booking-form">Request This Artisan <span aria-hidden="true">→</span></a>
     </article>
     {% else %}
     <div class="directory-empty">
       <span class="directory-empty-mark">⌕</span>
-      <h2>No verified Service Pros match these filters yet.</h2>
+      <h2>No verified artisans match these filters yet.</h2>
       <p>Try another trade or location, or check back as more specialists join.</p>
       <a class="button button-outline" href="{{ url_for('directory') }}">Browse all verified Pros</a>
     </div>

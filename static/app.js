@@ -515,17 +515,17 @@
       context.font = "800 72px Arial, sans-serif";
       context.fillText("KaziPro", 540, 232);
       context.font = "800 27px Arial, sans-serif";
-      context.fillText("SERVICE PROS ACROSS KENYA", 540, 284);
+      context.fillText("OL KALOU & NYANDARUA", 540, 284);
       context.fillStyle = "#f5d68e";
       context.font = "700 25px Arial, sans-serif";
-      context.fillText("VERIFIED VTC SERVICE PROS", 540, 342);
+      context.fillText("CERTIFIED VTC & SITE-TRAINED ARTISANS", 540, 342, 980);
 
       context.fillStyle = "#203d30";
       context.font = "800 37px Arial, sans-serif";
-      context.fillText("Skilled hands. Work done with care.", 540, 476);
+      context.fillText("Trusted local skills. Work done with care.", 540, 476);
       context.fillStyle = "#69776e";
       context.font = "500 27px Arial, sans-serif";
-      context.fillText("Get connected with a trusted specialist near you.", 540, 526);
+      context.fillText("VTC graduates · NITA technicians · Hands-on artisans", 540, 526, 980);
 
       context.fillStyle = "#e8f3eb";
       context.fillRect(100, 570, 880, 165);
@@ -536,18 +536,19 @@
 
       context.fillStyle = "#6d7b72";
       context.font = "600 25px Arial, sans-serif";
-      context.fillText("Post a job or join the Service Pro network", 540, 795);
+      context.fillText("Ol Kalou Town · Rurii · Passenga · Gichungo · Captain", 540, 785, 980);
+      context.fillText("Kaimbaga · Mirangine · Engineer · Nyahururu", 540, 823, 980);
       context.fillStyle = "#084d38";
-      context.fillRect(0, 835, 1080, 245);
+      context.fillRect(0, 850, 1080, 230);
       context.fillStyle = "#ffffff";
       context.font = "800 29px Arial, sans-serif";
-      context.fillText("LOCAL SKILLS. TRUSTED CONNECTIONS.", 540, 902);
+      context.fillText("NEED A TRUSTED ARTISAN? BOOK ON KAZIPRO", 540, 915, 980);
       context.fillStyle = "#f2bc50";
       context.font = "800 43px Arial, sans-serif";
-      context.fillText(domain, 540, 976);
+      context.fillText(domain, 540, 982);
       context.fillStyle = "#d9e8dd";
       context.font = "600 23px Arial, sans-serif";
-      context.fillText("ACROSS KENYA  ·  NEAR YOU", 540, 1024);
+      context.fillText("OL KALOU & NYANDARUA · LOCAL ARTISANS", 540, 1035, 980);
     };
 
     drawFlyer();

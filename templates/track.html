@@ -35,7 +35,7 @@
     </div>
     <div class="track-status-steps" aria-label="Request progress">
       <span class="complete">Submitted</span>
-      <span class="{% if assigned_fundi %}complete{% endif %}">Service Pro connected</span>
+      <span class="{% if assigned_fundi %}complete{% endif %}">Artisan connected</span>
       <span class="{% if lead.status == 'completed' %}complete{% endif %}">Completed</span>
     </div>
     <div class="track-job-summary">
@@ -48,14 +48,14 @@
       <span class="track-verified-mark">✓</span>
       <div>
         <p class="section-kicker">VERIFIED SERVICE PRO CONNECTED</p>
-        <strong>{{ assigned_fundi.fundi_name or "Verified Service Pro" }}</strong>
+        <strong>{{ assigned_fundi.fundi_name or "Verified artisan" }}</strong>
         <span>{{ assigned_fundi.credential_label or "Verified service professional" }}</span>
       </div>
     </div>
     {% elif lead.status == "closed" %}
     <p class="muted mt-4 text-sm">This request has been closed by the service team.</p>
     {% else %}
-    <p class="muted mt-4 text-sm">Your request is submitted. A verified Service Pro can review it and unlock your contact details.</p>
+    <p class="muted mt-4 text-sm">Your request is submitted. A verified artisan can review it and unlock your contact details.</p>
     {% endif %}
   </article>
   {% endif %}

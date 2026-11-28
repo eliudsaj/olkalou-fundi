@@ -1,8 +1,8 @@
 # KaziPro
 
-**Trusted VTC Service Pros & Specialists Across Kenya**
+**Ol Kalou & Nyandarua Certified VTC & Site-Trained Artisans**
 
-A mobile-first service marketplace connecting customers with verified VTC-trained Service Pros near them across Kenya. Choose a suggested county or town, or enter a specific location. The public site is [https://kazipro.elysee.co.ke](https://kazipro.elysee.co.ke). Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
+A mobile-first service marketplace connecting customers with ready-to-work VTC graduates, NITA trade-tested technicians, and experienced artisans trained hands-on at local job sites and workshops. KaziPro serves Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, Engineer, and Nyahururu. The public site is [https://kazipro.elysee.co.ke](https://kazipro.elysee.co.ke). Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
 
 ## Local setup
 
@@ -53,7 +53,7 @@ Customers can choose a trade and a specific service from an 11-category catalog 
 - ICT, Electronics & Phone Repair
 - Agribusiness & Farm Support
 
-Service Pro profiles support multiple trades, NITA/VTC credentials and institutions, and service areas across Kenya. Verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
+Artisan profiles support multiple trades, a training background (VTC/NITA, on-site/apprenticeship, or both), optional credentials and institutions, and service areas across Ol Kalou and Nyandarua. KaziPro-verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
 
 The public `/directory` lists verified Service Pros with trade and location filters, credentials, completed-job counts, and a request link that preselects a trade on the booking form. After booking, customers receive a short `OK-####` tracking code they can use with their phone number at `/track` to check submission, Service Pro connection, or completion status. Service Pros have a unique referral code to share; an inviter gets one credit only after the new provider is verified.
 
@@ -61,7 +61,7 @@ The admin dashboard includes provider verification and lead management, summary 
 
 ## Social promotion
 
-The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for ready-to-share nationwide captions, tagged WhatsApp/Facebook/X links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 VTC trades, private Service Pro lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. Choose Kenyan-English voiceover with soft music, voiceover only, or mute; narration uses the Kenyan neural voice with text-to-speech and silent fallbacks. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://kazipro.elysee.co.ke`.
+The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for ready-to-share local captions, tagged WhatsApp/Facebook/X links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 trades, private artisan lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. Choose Kenyan-English voiceover with soft music, voiceover only, or mute; narration uses the Kenyan neural voice with text-to-speech and silent fallbacks. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://kazipro.elysee.co.ke`.
 
 ## Local SEO and QR poster
 
