@@ -853,28 +853,84 @@
     dismiss.type = "button";
     dismiss.setAttribute("aria-label", "Dismiss notification");
     dismiss.textContent = "×";
-    dismiss.addEventListener("click", () => toast.remove());
-    toast.append(copy, dismiss);
+    let dismissTimer = null;
+    dismiss.addEventListener("click", () => {
+      if (dismissTimer) window.clearTimeout(dismissTimer);
+      toast.remove();
+    });
 
+    let whatsappButton = null;
     if (!pending && ok && whatsappUrl) {
       try {
         const destination = new URL(whatsappUrl);
         if (destination.protocol === "https:" && destination.hostname === "wa.me") {
-          const whatsappButton = document.createElement("a");
+          whatsappButton = document.createElement("a");
           whatsappButton.className = "button button-whatsapp smart-alert-whatsapp";
           whatsappButton.href = destination.href;
           whatsappButton.target = "_blank";
           whatsappButton.rel = "noopener noreferrer";
           whatsappButton.textContent = "Open WhatsApp Alert";
-          toast.append(whatsappButton);
         }
       } catch (error) {
         console.error("Could not validate the admin WhatsApp alert URL:", error);
       }
     }
 
+    toast.append(copy);
+    if (whatsappButton) toast.append(whatsappButton);
+    toast.append(dismiss);
     smartAlertRegion.append(toast);
-    if (!pending) window.setTimeout(() => toast.remove(), ok ? 10000 : 12000);
+    if (!pending) {
+      const dismissDelay = ok ? 10000 : 12000;
+      const pauseReasons = new Set();
+      let remainingDelay = dismissDelay;
+      let timerStartedAt = 0;
+      let resetDelayAfterPause = false;
+
+      function startDismissTimer() {
+        if (dismissTimer || pauseReasons.size || !toast.isConnected) return;
+        timerStartedAt = Date.now();
+        dismissTimer = window.setTimeout(() => toast.remove(), remainingDelay);
+      }
+
+      function pauseDismiss(reason) {
+        if (pauseReasons.has(reason)) return;
+        pauseReasons.add(reason);
+        if (dismissTimer) {
+          window.clearTimeout(dismissTimer);
+          dismissTimer = null;
+          remainingDelay = Math.max(0, remainingDelay - (Date.now() - timerStartedAt));
+        }
+      }
+
+      function resumeDismiss(reason, restartDelay = false) {
+        if (!pauseReasons.delete(reason)) return;
+        if (restartDelay) resetDelayAfterPause = true;
+        if (!pauseReasons.size) {
+          if (resetDelayAfterPause) remainingDelay = dismissDelay;
+          resetDelayAfterPause = false;
+          startDismissTimer();
+        }
+      }
+
+      toast.addEventListener("pointerenter", () => pauseDismiss("hover"));
+      toast.addEventListener("pointerleave", () => resumeDismiss("hover"));
+      toast.addEventListener("focusin", () => pauseDismiss("focus"));
+      toast.addEventListener("focusout", (event) => {
+        if (!toast.contains(event.relatedTarget)) resumeDismiss("focus");
+      });
+      toast.addEventListener("pointerdown", () => {
+        pauseDismiss("pointer");
+        const releasePointer = () => {
+          resumeDismiss("pointer", true);
+          document.removeEventListener("pointerup", releasePointer);
+          document.removeEventListener("pointercancel", releasePointer);
+        };
+        document.addEventListener("pointerup", releasePointer, { once: true });
+        document.addEventListener("pointercancel", releasePointer, { once: true });
+      });
+      startDismissTimer();
+    }
     return toast;
   }
 

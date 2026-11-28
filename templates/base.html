@@ -44,6 +44,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="min-h-screen bg-stone-50 text-slate-900 antialiased" data-admin-whatsapp-phone="{{ admin_whatsapp_phone }}">
+  <div id="smart-alert-toast-region" class="smart-alert-toast-region" aria-live="polite" aria-relevant="additions"></div>
   <header class="site-header">
     <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
       <a class="brand" href="{{ url_for('home') }}" aria-label="KaziPro home">

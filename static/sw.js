@@ -1,4 +1,4 @@
-const CACHE_NAME = "kazipro-static-v12";
+const CACHE_NAME = "kazipro-static-v13";
 const OFFLINE_URL = "/static/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
