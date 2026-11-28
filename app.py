@@ -53,7 +53,7 @@ _admin_notification_executor = ThreadPoolExecutor(
     thread_name_prefix="kazipro-admin-whatsapp",
 )
 
-PROMO_CONVERSION_MAX_BYTES = 25 * 1024 * 1024
+PROMO_CONVERSION_MAX_BYTES = 50 * 1024 * 1024
 PROMO_CONVERSION_REQUEST_BYTES = PROMO_CONVERSION_MAX_BYTES + 1024 * 1024
 
 
@@ -1559,20 +1559,32 @@ def convert_promo_mp4():
         command = [
             imageio_ffmpeg.get_ffmpeg_exe(),
             "-y",
+            "-threads",
+            "1",
             "-i",
             input_path,
+            "-vf",
+            "scale=720:1280:flags=fast_bilinear",
+            "-r",
+            "24",
             "-c:v",
             "libx264",
+            "-threads",
+            "1",
             "-preset",
             "ultrafast",
+            "-tune",
+            "fastdecode",
             "-crf",
-            "23",
+            "26",
             "-pix_fmt",
             "yuv420p",
             "-c:a",
             "aac",
             "-b:a",
-            "128k",
+            "96k",
+            "-ac",
+            "1",
             "-movflags",
             "+faststart",
             output_path,
@@ -1582,7 +1594,7 @@ def convert_promo_mp4():
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
-            timeout=180,
+            timeout=25,
         )
         if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
             logger.error("Promo MP4 conversion completed without producing a file.")
@@ -1613,8 +1625,15 @@ def convert_promo_mp4():
         stderr = error.stderr
         if isinstance(stderr, bytes):
             stderr = stderr.decode("utf-8", errors="replace")
-        logger.warning("Promo MP4 conversion failed: %s", (stderr or "")[-2000:])
-        return jsonify(error="The uploaded WebM video could not be converted."), 422
+        details = (stderr or "").strip()[-2000:]
+        if not details:
+            details = f"FFmpeg exited with status {error.returncode}."
+        logger.warning("Promo MP4 conversion failed: %s", details)
+        return jsonify(
+            error="The uploaded WebM video could not be converted.",
+            details=details,
+            return_code=error.returncode,
+        ), 422
     except subprocess.TimeoutExpired:
         logger.warning("Promo MP4 conversion exceeded its time limit.")
         return jsonify(error="Video conversion timed out. Please try again."), 504

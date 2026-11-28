@@ -1106,9 +1106,10 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b'<video id="promo-video-preview"', response.data)
         self.assertIn(b'<script src="/static/promo-video.js"></script>', response.data)
         self.assertIn(
-            b'<canvas id="promo-video-canvas" class="promo-video-canvas" width="1080" height="1920"',
+            b'<canvas id="promo-video-canvas" class="promo-video-canvas" width="720" height="1280"',
             response.data,
         )
+        self.assertIn(b'meta name="csrf-token"', response.data)
         self.assertIn(b"controls playsinline", response.data)
         video_script = app.test_client().get("/static/promo-video.js")
         self.assertEqual(video_script.status_code, 200)
@@ -1135,8 +1136,21 @@ class PaybillWorkflowTests(unittest.TestCase):
             video_script_text,
         )
         self.assertIn('fetch("/api/convert-promo-mp4"', video_script_text)
+        self.assertIn('headers: { "X-CSRFToken": csrfToken }', video_script_text)
+        self.assertIn("new AbortController()", video_script_text)
+        self.assertIn("signal: conversionController.signal", video_script_text)
+        self.assertIn("canvas.captureStream(24)", video_script_text)
+        self.assertIn("videoBitsPerSecond: 1_800_000", video_script_text)
+        self.assertIn(
+            "Downloaded WebM video (MP4 server converter busy)",
+            video_script_text,
+        )
+        self.assertIn('download.click();', video_script_text)
         self.assertIn('status.textContent = "Finalizing WhatsApp-ready MP4...";', video_script_text)
-        self.assertIn('download.download = "kazipro-olkalou-promo.mp4";', video_script_text)
+        self.assertIn(
+            'download.download = `kazipro-olkalou-promo.${fileExtension}`;',
+            video_script_text,
+        )
         self.assertIn("function drawTapIndicator(context, x, y, phase)", video_script_text)
         for scene_label in (
             "WELCOME & MISSION",
@@ -1298,6 +1312,11 @@ class PaybillWorkflowTests(unittest.TestCase):
 
     def test_promo_webm_converter_limits_uploads_and_cleans_temporary_files(self):
         client = app.test_client()
+        self.assertEqual(app_module.PROMO_CONVERSION_MAX_BYTES, 50 * 1024 * 1024)
+        self.assertEqual(
+            app_module.PROMO_CONVERSION_REQUEST_BYTES,
+            51 * 1024 * 1024,
+        )
         token, _ = self.csrf_token(client, "/")
         headers = {"X-CSRFToken": token}
 
@@ -1320,7 +1339,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                             Path(command[-1]).write_bytes(b"valid-mp4-data")
 
                         run_converter.side_effect = write_fake_mp4
-                        payload = b"webm-sample" * (1024 * 1024 // 11 + 1)
+                        payload = b"webm-sample" * (27 * 1024 * 1024 // 11 + 1)
                         response = client.post(
                             "/api/convert-promo-mp4",
                             data={"video": (io.BytesIO(payload), "promo.webm")},
@@ -1335,34 +1354,73 @@ class PaybillWorkflowTests(unittest.TestCase):
                         self.assertEqual(response.data, b"valid-mp4-data")
                         command = run_converter.call_args.args[0]
                         self.assertEqual(
-                            command[1:18],
+                            command[1:],
                             [
                                 "-y",
+                                "-threads",
+                                "1",
                                 "-i",
-                                command[3],
+                                command[5],
+                                "-vf",
+                                "scale=720:1280:flags=fast_bilinear",
+                                "-r",
+                                "24",
                                 "-c:v",
                                 "libx264",
+                                "-threads",
+                                "1",
                                 "-preset",
                                 "ultrafast",
+                                "-tune",
+                                "fastdecode",
                                 "-crf",
-                                "23",
+                                "26",
                                 "-pix_fmt",
                                 "yuv420p",
                                 "-c:a",
                                 "aac",
                                 "-b:a",
-                                "128k",
+                                "96k",
+                                "-ac",
+                                "1",
                                 "-movflags",
                                 "+faststart",
+                                command[-1],
                             ],
                         )
-                        self.assertTrue(command[3].endswith(".webm"))
+                        self.assertTrue(command[5].endswith(".webm"))
                         self.assertTrue(command[-1].endswith(".mp4"))
                         self.assertTrue(run_converter.call_args.kwargs["check"])
-                        self.assertEqual(run_converter.call_args.kwargs["timeout"], 180)
+                        self.assertEqual(run_converter.call_args.kwargs["timeout"], 25)
                         response.close()
                         self.assertEqual(list(Path(temp_dir).iterdir()), [])
                         get_ffmpeg.assert_called_once_with()
+
+                    with patch("imageio_ffmpeg.get_ffmpeg_exe", return_value="/usr/bin/ffmpeg"):
+                        with patch(
+                            "app.subprocess.run",
+                            side_effect=app_module.subprocess.CalledProcessError(
+                                1,
+                                ["ffmpeg"],
+                                stderr=b"encoder failed on sample",
+                            ),
+                        ):
+                            conversion_error = client.post(
+                                "/api/convert-promo-mp4",
+                                data={"video": (io.BytesIO(b"webm-sample"), "promo.webm")},
+                                headers=headers,
+                            )
+                    self.assertEqual(conversion_error.status_code, 422)
+                    self.assertEqual(
+                        conversion_error.get_json()["error"],
+                        "The uploaded WebM video could not be converted.",
+                    )
+                    self.assertIn(
+                        "encoder failed on sample",
+                        conversion_error.get_json()["details"],
+                    )
+                    self.assertEqual(conversion_error.get_json()["return_code"], 1)
+                    self.assertEqual(list(Path(temp_dir).iterdir()), [])
 
             with patch("app.PROMO_CONVERSION_MAX_BYTES", 16):
                 oversized = client.post(

@@ -650,10 +650,11 @@
     try {
       const context = canvas.getContext("2d", { alpha: false });
       if (!context) throw new Error("This browser could not create the video canvas.");
+      context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
       audioSetup = await prepareAudio(duration);
       const totalDurationMs = audioSetup.totalDurationMs;
       const totalDuration = totalDurationMs / 1000;
-      canvasStream = canvas.captureStream(30);
+      canvasStream = canvas.captureStream(24);
       const videoTracks = canvasStream.getVideoTracks();
       const audioTracks = audioSetup.audioDest.stream.getAudioTracks();
       if (!videoTracks.length || !audioTracks.length) {
@@ -667,7 +668,7 @@
       if (!mimeType) throw new Error("This browser does not support a compatible audio-and-video recording format.");
       recorder = new MediaRecorder(combinedStream, {
         mimeType,
-        videoBitsPerSecond: 4_000_000,
+        videoBitsPerSecond: 1_800_000,
       });
       let recorderError = null;
       let renderComplete = false;
@@ -718,29 +719,50 @@
       const recordedBlob = new Blob(chunks, { type: blobType });
       if (!recordedBlob.size) throw new Error("The browser produced an empty video. Please try again.");
       let videoBlob = recordedBlob;
+      let fileExtension = blobType.includes("webm") ? "webm" : "mp4";
+      let conversionError = null;
       if (blobType.includes("webm")) {
         status.textContent = "Finalizing WhatsApp-ready MP4...";
         const formData = new FormData();
         formData.append("video", recordedBlob, "kazipro-olkalou-promo.webm");
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
-        const conversionResponse = await fetch("/api/convert-promo-mp4", {
-          method: "POST",
-          headers: { "X-CSRFToken": csrfToken },
-          body: formData,
-        });
-        if (!conversionResponse.ok) {
-          let errorMessage = "The video could not be finalized as MP4. Please try again.";
-          try {
-            const errorBody = await conversionResponse.json();
-            if (typeof errorBody.error === "string") errorMessage = errorBody.error;
-          } catch (error) {
-            console.error("Could not read the MP4 conversion error response:", error);
+        const conversionController = new AbortController();
+        const conversionTimeout = window.setTimeout(
+          () => conversionController.abort(),
+          20_000,
+        );
+        try {
+          const conversionResponse = await fetch("/api/convert-promo-mp4", {
+            method: "POST",
+            headers: { "X-CSRFToken": csrfToken },
+            body: formData,
+            signal: conversionController.signal,
+          });
+          if (!conversionResponse.ok) {
+            let errorMessage = `MP4 conversion failed (HTTP ${conversionResponse.status}).`;
+            try {
+              const errorBody = await conversionResponse.json();
+              if (typeof errorBody.error === "string") errorMessage = errorBody.error;
+              if (typeof errorBody.details === "string") {
+                errorMessage += ` ${errorBody.details}`;
+              }
+            } catch (error) {
+              console.error("Could not read the MP4 conversion error response:", error);
+            }
+            throw new Error(errorMessage);
           }
-          throw new Error(errorMessage);
-        }
-        videoBlob = await conversionResponse.blob();
-        if (!videoBlob.size || !videoBlob.type.includes("video/mp4")) {
-          throw new Error("The converter returned an invalid MP4 file. Please try again.");
+          const convertedBlob = await conversionResponse.blob();
+          if (!convertedBlob.size || !convertedBlob.type.includes("video/mp4")) {
+            throw new Error("The converter returned an invalid MP4 file.");
+          }
+          videoBlob = convertedBlob;
+          fileExtension = "mp4";
+        } catch (error) {
+          conversionError = error;
+          videoBlob = recordedBlob;
+          fileExtension = "webm";
+        } finally {
+          window.clearTimeout(conversionTimeout);
         }
       } else if (!blobType.includes("mp4")) {
         throw new Error("The browser produced an unsupported video format.");
@@ -753,11 +775,19 @@
       placeholder.hidden = true;
       const actualDuration = Math.ceil(totalDurationMs / 1000);
       download.href = videoUrl;
-      download.download = "kazipro-olkalou-promo.mp4";
+      download.download = `kazipro-olkalou-promo.${fileExtension}`;
+      download.textContent =
+        fileExtension === "mp4" ? "Download MP4" : "Download WebM";
       download.hidden = false;
       updateProgress(100);
       progressLabel.textContent = "Rendering video... 100%";
-      status.textContent = `Your ${actualDuration}-second H.264/AAC MP4, including the complete voiceover and ending hold, is ready to preview and download.`;
+      if (fileExtension === "webm") {
+        status.textContent = "Downloaded WebM video (MP4 server converter busy)";
+        console.warn("MP4 conversion failed; using the recorded WebM video.", conversionError);
+        download.click();
+      } else {
+        status.textContent = `Your ${actualDuration}-second H.264/AAC MP4, including the complete voiceover and ending hold, is ready to preview and download.`;
+      }
     } catch (error) {
       if (recorder && recorder.state !== "inactive") recorder.stop();
       status.textContent = error.message || "Video generation failed. Please try again.";
