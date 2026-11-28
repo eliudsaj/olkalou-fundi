@@ -569,7 +569,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v6", service_worker.data)
+        self.assertIn(b"kazipro-static-v7", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)

@@ -286,10 +286,73 @@
     if (event.key === "Escape") hideExitReminder();
   });
   if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: fine)").matches) {
-    document.addEventListener("mouseleave", showExitReminder, { once: true });
+    document.addEventListener("mouseout", (event) => {
+      if (event.clientY <= 10 && !event.relatedTarget) showExitReminder();
+    });
   }
   if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: coarse)").matches) {
-    window.setTimeout(showExitReminder, 12_000);
+    let mobileHistoryGuardActive = false;
+    const installMobileHistoryGuard = () => {
+      if (mobileHistoryGuardActive || exitReminderShown || !exitReminderEligible()) return;
+      try {
+        window.history.pushState({ kaziproGuard: true }, "");
+        mobileHistoryGuardActive = true;
+      } catch (error) {
+        console.error("Could not install mobile exit guard:", error);
+      }
+    };
+    ["pointerdown", "touchstart", "keydown", "scroll"].forEach((eventName) => {
+      window.addEventListener(eventName, installMobileHistoryGuard, {
+        once: true,
+        passive: true,
+      });
+    });
+
+    window.addEventListener("popstate", () => {
+      if (!mobileHistoryGuardActive || exitReminderShown || !exitReminderEligible()) return;
+      try {
+        window.history.pushState({ kaziproGuard: true }, "");
+      } catch (error) {
+        console.error("Could not restore mobile exit guard:", error);
+      }
+      showExitReminder();
+    });
+
+    let pageWasHidden = false;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        pageWasHidden = true;
+      } else if (pageWasHidden) {
+        pageWasHidden = false;
+        showExitReminder();
+      }
+    });
+
+    let previousScrollY = window.scrollY;
+    let previousScrollTime = performance.now();
+    let hasScrolledDown = previousScrollY > 160;
+    window.addEventListener(
+      "scroll",
+      () => {
+        const currentScrollY = window.scrollY;
+        const currentTime = performance.now();
+        const upwardDistance = previousScrollY - currentScrollY;
+        const elapsed = currentTime - previousScrollTime;
+        if (currentScrollY > 160) hasScrolledDown = true;
+        if (
+          hasScrolledDown &&
+          previousScrollY > 120 &&
+          currentScrollY <= 120 &&
+          upwardDistance >= 50 &&
+          elapsed <= 300
+        ) {
+          showExitReminder();
+        }
+        previousScrollY = currentScrollY;
+        previousScrollTime = currentTime;
+      },
+      { passive: true },
+    );
   }
   document.querySelectorAll("#booking-form, .callback-form, #fundi-register-form").forEach((form) => {
     form.addEventListener("submit", () => {
