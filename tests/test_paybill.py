@@ -582,7 +582,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v11", service_worker.data)
+        self.assertIn(b"kazipro-static-v12", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
@@ -689,21 +689,26 @@ class PaybillWorkflowTests(unittest.TestCase):
 
     def test_only_install_and_support_popups_are_active(self):
         client = app.test_client()
-        page = client.get("/")
-        self.assertEqual(page.status_code, 200)
-        self.assertIn(b'id="install-prompt-card"', page.data)
-        self.assertIn(b'id="support-chat-widget"', page.data)
-        self.assertNotIn(b"exit-reminder", page.data)
-        self.assertNotIn(b"Leaving So Soon", page.data)
-        self.assertNotIn(b"welcome-back-bar", page.data)
+        for path in ("/", "/admin", "/fundis", "/directory", "/promo"):
+            page = client.get(path)
+            self.assertEqual(page.status_code, 200, path)
+            self.assertIn(b'id="install-prompt-card"', page.data, path)
+            self.assertIn(b'id="install-app-floating"', page.data, path)
+            self.assertIn(b'id="support-chat-widget"', page.data, path)
+            self.assertNotIn(b"exit-reminder", page.data, path)
+            self.assertNotIn(b"Leaving So Soon", page.data, path)
+            self.assertNotIn(b"welcome-back-bar", page.data, path)
 
         script = client.get("/static/app.js")
         script_text = script.get_data(as_text=True)
         script.close()
-        self.assertIn("kazipro-install-prompt-dismissed", script_text)
+        self.assertIn("installPromptLauncher", script_text)
+        self.assertIn("showInstallCard();", script_text)
+        self.assertIn("installPromptLauncher?.addEventListener(\"click\", showInstallCard)", script_text)
+        self.assertNotIn("kazipro-install-prompt-dismissed", script_text)
         self.assertIn("olkalou-pwa-install-recorded", script_text)
         self.assertIn("On iPhone Safari, tap Share → Add to Home Screen.", script_text)
-        self.assertIn("}, 3000);", script_text)
+        self.assertNotIn("}, 3000);", script_text)
         for removed_behavior in (
             "exitReminder",
             "kazipro-exit-reminder",
@@ -721,8 +726,10 @@ class PaybillWorkflowTests(unittest.TestCase):
         styles = client.get("/static/style.css")
         style_text = styles.get_data(as_text=True)
         styles.close()
-        self.assertIn(".floating-install-card{position:fixed;", style_text)
+        self.assertIn(".floating-install-card{position:fixed;z-index:9998;", style_text)
+        self.assertIn(".floating-install-launcher{position:fixed;z-index:9998;", style_text)
         self.assertIn(".support-chat-widget{position:fixed;z-index:9999;", style_text)
+        self.assertIn(".modal-backdrop{position:fixed;inset:0;z-index:10000;", style_text)
 
     def test_admin_analytics_and_demo_masked_csv_export(self):
         with app.app_context():

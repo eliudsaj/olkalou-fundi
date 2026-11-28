@@ -19,6 +19,7 @@
   ].filter(Boolean);
   const iosInstallTip = document.getElementById("ios-install-tip");
   const installPromptCard = document.getElementById("install-prompt-card");
+  const installPromptLauncher = document.getElementById("install-app-floating");
   const installPromptAction = document.getElementById("install-prompt-action");
   const installPromptInstructions = document.getElementById("install-prompt-instructions");
   const installPromptDismiss = document.getElementById("install-prompt-dismiss");
@@ -42,19 +43,35 @@
     }
   }
 
-  function hideInstallOptions() {
+  function showInstallCard() {
+    if (installPromptCard) installPromptCard.hidden = false;
+    if (installPromptLauncher) installPromptLauncher.hidden = true;
+  }
+
+  function hideInstallOptions(installed = false) {
     installButtons.forEach((button) => {
       button.hidden = true;
     });
     if (iosInstallTip) iosInstallTip.hidden = true;
     if (installPromptCard) installPromptCard.hidden = true;
+    if (installPromptLauncher) installPromptLauncher.hidden = installed;
   }
 
   if (isStandalone) {
-    hideInstallOptions();
+    hideInstallOptions(true);
     recordPwaInstall();
-  } else if (iosInstallTip && isIos) {
-    iosInstallTip.hidden = false;
+  } else {
+    showInstallCard();
+    if (installPromptInstructions) {
+      installPromptInstructions.textContent = isIos
+        ? "On iPhone Safari, tap Share → Add to Home Screen."
+        : "Tap here to try one-tap install, or use your browser menu → Install KaziPro / Add to Home Screen.";
+      installPromptInstructions.hidden = false;
+    }
+    if (installPromptAction) {
+      installPromptAction.textContent = isIos ? "How to install" : "Install / Add to Home Screen";
+    }
+    if (iosInstallTip && isIos) iosInstallTip.hidden = false;
   }
 
   window.addEventListener("beforeinstallprompt", (event) => {
@@ -85,13 +102,10 @@
   });
 
   installPromptDismiss?.addEventListener("click", () => {
-    try {
-      window.localStorage.setItem("kazipro-install-prompt-dismissed", "true");
-    } catch (error) {
-      console.error("Could not save install prompt preference:", error);
-    }
     if (installPromptCard) installPromptCard.hidden = true;
+    if (installPromptLauncher) installPromptLauncher.hidden = false;
   });
+  installPromptLauncher?.addEventListener("click", showInstallCard);
   installPromptAction?.addEventListener("click", async () => {
     if (deferredInstallPrompt) {
       try {
@@ -113,31 +127,9 @@
       installPromptInstructions.hidden = false;
     }
   });
-  window.setTimeout(() => {
-    if (isStandalone || !installPromptCard) return;
-    try {
-      if (
-        window.localStorage.getItem("kazipro-install-prompt-dismissed") === "true" ||
-        window.localStorage.getItem("olkalou-pwa-install-recorded") === "true"
-      ) return;
-    } catch (error) {
-      console.error("Could not read install prompt preference:", error);
-    }
-    installPromptCard.hidden = false;
-    if (!deferredInstallPrompt && installPromptInstructions) {
-      installPromptInstructions.textContent = isIos
-        ? "On iPhone Safari, tap Share → Add to Home Screen."
-        : "Tap here to try one-tap install, or use your browser menu → Install KaziPro / Add to Home Screen.";
-      installPromptInstructions.hidden = false;
-      if (installPromptAction) {
-        installPromptAction.textContent = isIos ? "How to install" : "Install / Add to Home Screen";
-      }
-    }
-  }, 3000);
-
   window.addEventListener("appinstalled", () => {
     recordPwaInstall();
-    hideInstallOptions();
+    hideInstallOptions(true);
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch((error) => {
