@@ -652,12 +652,31 @@ class PaybillWorkflowTests(unittest.TestCase):
 
         pwa_landing = client.get("/?source=pwa")
         self.assertEqual(pwa_landing.status_code, 200)
+        self.assertIn(b"/static/style.css?v=14", pwa_landing.data)
+        self.assertIn(b"/static/app.js?v=14", pwa_landing.data)
         pwa_landing.close()
         service_worker = client.get("/sw.js")
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v13", service_worker.data)
+        self.assertIn(b"kazipro-static-v14", service_worker.data)
+        self.assertIn(b"/static/style.css?v=14", service_worker.data)
+        self.assertIn(b"/static/app.js?v=14", service_worker.data)
+        static_start = service_worker.data.index(
+            b'if (url.pathname.startsWith("/static/"))'
+        )
+        navigation_start = service_worker.data.index(
+            b'if (request.mode === "navigate")'
+        )
+        static_fetch_handler = service_worker.data[static_start:navigation_start]
+        self.assertIn(b'fetch(request, { cache: "no-cache" })', static_fetch_handler)
+        self.assertIn(b"if (!response.ok) return response;", static_fetch_handler)
+        self.assertIn(b"cache.put(request, responseToCache)", static_fetch_handler)
+        self.assertIn(b"() => caches.match(request)", static_fetch_handler)
+        self.assertLess(
+            static_fetch_handler.index(b"fetch(request"),
+            static_fetch_handler.index(b"caches.match(request)"),
+        )
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)

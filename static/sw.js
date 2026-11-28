@@ -1,9 +1,9 @@
-const CACHE_NAME = "kazipro-static-v13";
+const CACHE_NAME = "kazipro-static-v14";
 const OFFLINE_URL = "/static/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
-  "/static/style.css",
-  "/static/app.js",
+  "/static/style.css?v=14",
+  "/static/app.js?v=14",
   "/static/icons/app-icon-192.png",
 ];
 
@@ -69,19 +69,21 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/static/")) {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) return cachedResponse;
-        return fetch(request).then((response) => {
-          if (response.ok) {
-            const responseToCache = response.clone();
-            return caches
-              .open(CACHE_NAME)
-              .then((cache) => cache.put(request, responseToCache))
-              .then(() => response);
-          }
-          return response;
-        });
-      }),
+      fetch(request, { cache: "no-cache" }).then(
+        (response) => {
+          if (!response.ok) return response;
+          const responseToCache = response.clone();
+          return caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(request, responseToCache))
+            .then(() => response)
+            .catch((error) => {
+              console.warn("Could not update the static asset cache:", error);
+              return response;
+            });
+        },
+        () => caches.match(request),
+      ),
     );
     return;
   }
