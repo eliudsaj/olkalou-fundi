@@ -4,6 +4,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 _test_database = tempfile.TemporaryDirectory(prefix="olkalou-paybill-tests-")
 os.environ.update(
@@ -25,6 +26,7 @@ from app import (
     MarketingLead,
     ManualPayment,
     SponsorAd,
+    TRADE_BY_SLUG,
     Unlock,
     VisitLog,
     app,
@@ -801,6 +803,94 @@ class PaybillWorkflowTests(unittest.TestCase):
             self.assertIn(b'data-ad-placement="track_middle"', custom_script_page.data)
         finally:
             app.config.update(original)
+
+    def test_local_seo_routes_sitemap_and_trade_landing_pages(self):
+        client = app.test_client()
+        self.assertEqual(app.config["PUBLIC_SITE_URL"], "https://kazipro.elysee.co.ke")
+
+        robots = client.get("/robots.txt")
+        self.assertEqual(robots.status_code, 200)
+        self.assertIn(b"User-agent: *\nAllow: /", robots.data)
+        self.assertIn(
+            b"Sitemap: https://kazipro.elysee.co.ke/sitemap.xml",
+            robots.data,
+        )
+
+        sitemap = client.get("/sitemap.xml")
+        self.assertEqual(sitemap.status_code, 200)
+        root = ET.fromstring(sitemap.data)
+        namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        sitemap_urls = {
+            entry.findtext("sm:loc", namespaces=namespace)
+            for entry in root.findall("sm:url", namespace)
+        }
+        expected_urls = {
+            "https://kazipro.elysee.co.ke/",
+            "https://kazipro.elysee.co.ke/directory",
+            "https://kazipro.elysee.co.ke/track",
+            "https://kazipro.elysee.co.ke/promo",
+            "https://kazipro.elysee.co.ke/poster",
+            "https://kazipro.elysee.co.ke/privacy",
+        }
+        expected_urls.update(
+            f"https://kazipro.elysee.co.ke/services/{slug}"
+            for slug in TRADE_BY_SLUG
+        )
+        self.assertTrue(expected_urls.issubset(sitemap_urls))
+        self.assertEqual(
+            sum("/services/" in url for url in sitemap_urls),
+            11,
+        )
+
+        trade = "Plumbing & Pipe Fitting"
+        trade_slug = next(slug for slug, value in TRADE_BY_SLUG.items() if value == trade)
+        landing = client.get(f"/services/{trade_slug}")
+        self.assertEqual(landing.status_code, 200)
+        self.assertIn(
+            b"Plumbing &amp; Pipe Fitting in Ol Kalou &amp; Nyandarua \xe2\x80\x94 KaziPro",
+            landing.data,
+        )
+        self.assertIn(b'name="description" content="Find trusted VTC-trained', landing.data)
+        self.assertIn(
+            b'href="/?category=Plumbing+%26+Pipe+Fitting#booking-form"',
+            landing.data,
+        )
+        schema_match = re.search(
+            rb'<script type="application/ld\+json">(.*?)</script>',
+            landing.data,
+            re.S,
+        )
+        self.assertIsNotNone(schema_match)
+        schema = json.loads(schema_match.group(1))
+        self.assertEqual(schema["@type"], "LocalBusiness")
+        self.assertEqual(schema["areaServed"][0]["name"], "Ol Kalou")
+        self.assertEqual(client.get("/services/not-a-real-trade").status_code, 404)
+
+    def test_printable_poster_renders_all_trades_and_qr_target(self):
+        response = app.test_client().get("/poster")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"NEED A TRUSTED FUNDI IN OL KALOU?", response.data)
+        self.assertIn(b"SCAN TO BOOK", response.data)
+        self.assertIn(
+            b'data-qr-url="https://kazipro.elysee.co.ke/?utm_source=poster_qr"',
+            response.data,
+        )
+        self.assertIn(b"Print / Save as PDF", response.data)
+        self.assertIn(b'<script src="/static/poster-qr.js" defer></script>', response.data)
+        for trade in (
+            "Building &amp; Construction Technology",
+            "Plumbing &amp; Pipe Fitting",
+            "Electrical &amp; Solar Installation",
+            "Metalwork, Welding &amp; Fabrication",
+            "Carpentry &amp; Joinery",
+            "Motor Vehicle &amp; Motorcycle Mechanics",
+            "Fashion Design &amp; Garment Making",
+            "Hairdressing &amp; Beauty Therapy",
+            "Catering, Bakery &amp; Hospitality",
+            "ICT, Electronics &amp; Phone Repair",
+            "Agribusiness &amp; Farm Support",
+        ):
+            self.assertIn(trade.encode(), response.data)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ seo_title }}{% endblock %}
+{% block meta_description %}{{ seo_description }}{% endblock %}
+{% block og_title %}{{ seo_title }}{% endblock %}
+{% block og_description %}{{ seo_description }}{% endblock %}
+{% block twitter_title %}{{ seo_title }}{% endblock %}
+{% block twitter_description %}{{ seo_description }}{% endblock %}
+{% block structured_data %}
+  <script type="application/ld+json">{{ local_business_schema|tojson }}</script>
+{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
+  <div class="service-seo-card">
+    <p class="section-kicker">LOCAL VTC SKILLS · OL KALOU &amp; NYANDARUA</p>
+    <h1 class="page-title mt-3">{{ trade }} in Ol Kalou &amp; Nyandarua</h1>
+    <p class="muted mt-4 text-base">{{ trade_details.tagline }} Connect with VTC-trained local fundis serving Ol Kalou and nearby areas through KaziPro.</p>
+    <div class="service-seo-list">
+      {% for service in trade_details.sub_services %}
+      <span>{{ service }}</span>
+      {% endfor %}
+    </div>
+    <div class="service-seo-areas">
+      <strong>Local service areas</strong>
+      <p>Ol Kalou Town · Rurii · Passenga · Gichungo · Captain · Kaimbaga · Mirangine</p>
+    </div>
+    <a class="button button-primary mt-6" href="{{ booking_url }}">Request {{ trade }} help <span aria-hidden="true">→</span></a>
+    <p class="privacy-note mt-4">Your phone number stays private until a fundi unlocks your request.</p>
+  </div>
+</section>
+{% endblock %}

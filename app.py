@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from xml.etree import ElementTree as ET
 
 import requests
 from dotenv import load_dotenv
@@ -243,6 +244,10 @@ CATEGORY_CATALOG = [
 ]
 CATEGORIES = [category["name"] for category in CATEGORY_CATALOG]
 CATEGORY_BY_NAME = {category["name"]: category for category in CATEGORY_CATALOG}
+TRADE_BY_SLUG = {
+    re.sub(r"[^a-z0-9]+", "-", category.lower()).strip("-"): category
+    for category in CATEGORIES
+}
 SERVICE_ZONES = [
     "Ol Kalou Town",
     "Rurii",
@@ -676,6 +681,92 @@ def home():
 @app.get("/privacy")
 def privacy():
     return render_template("privacy.html")
+
+
+@app.get("/robots.txt")
+def robots_txt():
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    return Response(
+        f"User-agent: *\nAllow: /\nSitemap: {site_url}/sitemap.xml\n",
+        mimetype="text/plain",
+    )
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    namespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    ET.register_namespace("", namespace)
+    root = ET.Element(f"{{{namespace}}}urlset")
+    paths = [
+        "/",
+        "/directory",
+        "/track",
+        "/promo",
+        "/poster",
+        "/privacy",
+        *(f"/services/{slug}" for slug in TRADE_BY_SLUG),
+    ]
+    for path in paths:
+        entry = ET.SubElement(root, f"{{{namespace}}}url")
+        ET.SubElement(entry, f"{{{namespace}}}loc").text = (
+            f"{site_url}/" if path == "/" else f"{site_url}{path}"
+        )
+    xml = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return Response(xml, mimetype="application/xml")
+
+
+@app.get("/services/<trade_slug>")
+def trade_service_page(trade_slug):
+    trade = TRADE_BY_SLUG.get(trade_slug)
+    if not trade:
+        abort(404)
+    description = (
+        f"Find trusted VTC-trained {trade} fundis serving Ol Kalou and Nyandarua. "
+        "Describe your job and connect with a local service provider on KaziPro."
+    )
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    page_url = f"{site_url}{request.path}"
+    return render_template(
+        "service.html",
+        trade=trade,
+        trade_details=CATEGORY_BY_NAME[trade],
+        seo_title=f"{trade} in Ol Kalou & Nyandarua — KaziPro",
+        seo_description=description,
+        booking_url=url_for("home", category=trade) + "#booking-form",
+        local_business_schema={
+            "@context": "https://schema.org",
+            "@type": "LocalBusiness",
+            "name": f"KaziPro — {trade} in Ol Kalou & Nyandarua",
+            "description": description,
+            "url": page_url,
+            "image": (
+                "https://images.unsplash.com/"
+                "photo-1504307651254-35680f356dfd?w=900&q=70&fm=webp"
+            ),
+            "areaServed": [
+                {"@type": "City", "name": "Ol Kalou"},
+                {"@type": "AdministrativeArea", "name": "Nyandarua County"},
+            ],
+            "address": {
+                "@type": "PostalAddress",
+                "addressLocality": "Ol Kalou",
+                "addressRegion": "Nyandarua County",
+                "addressCountry": "KE",
+            },
+            "knowsAbout": [trade, "VTC-trained local services"],
+        },
+    )
+
+
+@app.get("/poster")
+def qr_poster():
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    return render_template(
+        "poster.html",
+        category_catalog=CATEGORY_CATALOG,
+        poster_url=f"{site_url}/?utm_source=poster_qr",
+    )
 
 
 @app.get("/ad-click/<int:ad_id>")

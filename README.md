@@ -63,6 +63,10 @@ The admin dashboard includes provider verification and lead management, summary 
 
 The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 VTC trades, private fundi lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://kazipro.elysee.co.ke`.
 
+## Local SEO and QR poster
+
+`/robots.txt` allows crawlers and points to the generated `/sitemap.xml`, which lists the public marketplace pages and all 11 `/services/<trade_slug>` landing pages. Each trade page has a localized title and description, LocalBusiness JSON-LD for Ol Kalou and Nyandarua, and a booking link preselecting that trade. `/poster` renders a print-ready A4 community poster; its QR code is generated as a client-side SVG and tracks scans with `utm_source=poster_qr`. Use **Print / Save as PDF** to print it or save a PDF from the browser.
+
 ## PWA and marketing analytics
 
 The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, fundi, API, and other dynamic/private pages are never cached.

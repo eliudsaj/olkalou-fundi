@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.">
+  <meta name="description" content="{% block meta_description %}Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.{% endblock %}">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#065f46">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,8 +16,8 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_KE">
   <meta property="og:site_name" content="KaziPro">
-  <meta property="og:title" content="KaziPro — Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua">
-  <meta property="og:description" content="Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.">
+  <meta property="og:title" content="{% block og_title %}KaziPro — Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.{% endblock %}">
   <meta property="og:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta property="og:image:secure_url" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta property="og:image:type" content="image/webp">
@@ -26,10 +26,11 @@
   <meta property="og:image:height" content="700">
   <meta property="og:url" content="{{ config['PUBLIC_SITE_URL'].rstrip('/') }}{{ request.path }}">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="KaziPro — Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua">
-  <meta name="twitter:description" content="Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.">
+  <meta name="twitter:title" content="{% block twitter_title %}KaziPro — Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua{% endblock %}">
+  <meta name="twitter:description" content="{% block twitter_description %}Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.{% endblock %}">
   <meta name="twitter:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta name="twitter:image:alt" content="Tradespeople working at a construction site">
+  {% block structured_data %}{% endblock %}
   {% if adsense_client_id %}
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client_id }}" crossorigin="anonymous"></script>
   {% endif %}
@@ -74,6 +75,7 @@
         <a href="{{ url_for('directory') }}">Browse Fundis</a>
         <a href="{{ url_for('track') }}">Track Job</a>
         <a href="{{ url_for('promo') }}">Share &amp; Promote</a>
+        <a href="{{ url_for('qr_poster') }}">Print QR Poster</a>
         <a href="{{ url_for('privacy') }}">Privacy Policy</a>
       </div>
       <div class="install-footer-tools">
