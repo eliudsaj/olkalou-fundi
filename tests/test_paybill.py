@@ -144,6 +144,14 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(booking.status_code, 302)
         confirmation = client.get(booking.headers["Location"])
         self.assertEqual(confirmation.status_code, 200)
+        self.assertIn(
+            b"Send Alert to Admin WhatsApp (254711111222)", confirmation.data
+        )
+        self.assertIn(b"https://wa.me/254711111222?text=", confirmation.data)
+        self.assertIn(
+            b'data-local-notification-title="KaziPro request submitted"',
+            confirmation.data,
+        )
         self.assertIn(b"Kahawa Sukari, Kiambu", confirmation.data)
         self.assertIn(b"Send Details to My WhatsApp (Save Ref Code)", confirmation.data)
         self.assertIn(b"https://wa.me/?text=Hi%21+Saving+my+KaziPro", confirmation.data)
@@ -561,10 +569,10 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v4", service_worker.data)
+        self.assertIn(b"kazipro-static-v5", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
-        self.assertIn(b"Enable Browser Job Alerts", portal.data)
+        self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
         alert_leads = self.fundi_client.get("/api/leads?alerts=1").get_json()["leads"]
         self.assertTrue(alert_leads)
         self.assertTrue(all(lead["matches_profile"] for lead in alert_leads))
@@ -599,6 +607,9 @@ class PaybillWorkflowTests(unittest.TestCase):
     def test_visit_attribution_privacy_and_marketing_callback(self):
         client = app.test_client()
         user_agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile"
+        self.assertEqual(app.config["ADMIN_WHATSAPP_PHONE"], "254711111222")
+        home_page = client.get("/")
+        self.assertIn(b"https://wa.me/254711111222?text=", home_page.data)
         response = client.get(
             "/promo?utm_source=whatsapp&utm_campaign=promo",
             headers={
@@ -607,6 +618,9 @@ class PaybillWorkflowTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 200)
+        self.assertIn(b'data-admin-whatsapp-phone="254711111222"', response.data)
+        self.assertIn(b"install-prompt-card", response.data)
+        self.assertIn(b"support-chat-panel", response.data)
         self.assertIn(b"utm_source=whatsapp&amp;utm_campaign=promo", response.data)
         self.assertIn(
             b"%3Futm_source%3Dfacebook%26utm_campaign%3Dpromo", response.data
@@ -642,8 +656,16 @@ class PaybillWorkflowTests(unittest.TestCase):
             "/marketing-lead", data=invalid, follow_redirects=True
         )
         self.assertIn(b"valid 07/01 Kenyan phone number", invalid_response.data)
-        self.assertEqual(
-            client.post("/marketing-lead", data=callback_data).status_code, 302
+        callback_response = client.post(
+            "/marketing-lead", data=callback_data, follow_redirects=True
+        )
+        self.assertEqual(callback_response.status_code, 200)
+        self.assertIn(
+            b"Send Alert to Admin WhatsApp (254711111222)", callback_response.data
+        )
+        self.assertIn(
+            b'data-local-notification-title="KaziPro callback request submitted"',
+            callback_response.data,
         )
         with app.app_context():
             lead = MarketingLead.query.one()
@@ -698,6 +720,25 @@ class PaybillWorkflowTests(unittest.TestCase):
         real_admin_csv = admin_client.get("/admin/export-leads.csv")
         self.assertEqual(real_admin_csv.status_code, 200)
         self.assertIn(b"0712345678", real_admin_csv.data)
+
+    def test_admin_and_artisan_alert_permission_controls_render(self):
+        self.login_fundi()
+        portal = self.fundi_client.get("/fundis")
+        self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
+
+        admin = app.test_client()
+        token, _ = self.csrf_token(admin, "/admin")
+        admin.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        dashboard = admin.get("/admin")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b"Enable Job &amp; Lead Alerts", dashboard.data)
+        self.assertIn(b'id="enable-admin-alerts"', dashboard.data)
 
     def test_promo_page_renders_selectable_canvas_video_generator(self):
         response = app.test_client().get("/promo")
@@ -836,6 +877,9 @@ class PaybillWorkflowTests(unittest.TestCase):
         track_page = client.get("/track")
         promo_page = client.get("/promo")
         self.assertIn(b"Advertise Your Ol Kalou Shop Here", home_page.data)
+        self.assertIn(
+            b"https://wa.me/254711111222?text=Hello%20KaziPro", home_page.data
+        )
         self.assertIn(b"Partner directory_top", directory_page.data)
         self.assertIn(b"Partner track_middle", track_page.data)
         self.assertIn(b"Partner promo_footer", promo_page.data)
@@ -847,8 +891,14 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(website_click.headers["Location"], "https://example.co.ke")
         self.assertEqual(client.get(f"/ad-click/{ad_id}?target=invalid").status_code, 404)
         self.assertEqual(client.get(f"/ad-click/{inactive_id}").status_code, 404)
+        token, _ = self.csrf_token(client, "/")
+        tracked_direct_click = client.post(
+            f"/api/ad-click/{ad_id}", headers={"X-CSRFToken": token}
+        )
+        self.assertEqual(tracked_direct_click.status_code, 200)
+        self.assertTrue(tracked_direct_click.json["recorded"])
         with app.app_context():
-            self.assertEqual(db.session.get(SponsorAd, ad_id).clicks, 2)
+            self.assertEqual(db.session.get(SponsorAd, ad_id).clicks, 3)
 
         privacy_page = client.get("/privacy")
         self.assertEqual(privacy_page.status_code, 200)

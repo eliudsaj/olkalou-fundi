@@ -69,9 +69,9 @@ The shared page layout includes Open Graph and Twitter Card metadata with the co
 
 ## PWA and marketing analytics
 
-The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, artisan, API, and other dynamic/private pages are never cached.
+The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. A dismissible install card appears after six seconds; Android/Chromium can use the install prompt, while iPhone visitors get the Safari **Share → Add to Home Screen** instructions. The service worker caches only static files and a small offline page; admin, artisan, API, and other dynamic/private pages are never cached.
 
-Logged-in artisans can optionally enable browser job alerts. The portal checks matching open trade/area leads on load and while the page is visible, then asks the service worker to display a local notification. Browsers do not deliver these alerts while the app is fully closed; no push subscription or paid SMS service is used.
+Logged-in artisans can optionally enable job and lead alerts. The portal checks matching open trade/area leads on load and while the page is visible, then asks the service worker to display a local notification. Admins can enable browser notification permission in their dashboard. Customers who have already granted notification permission receive a local confirmation after submitting a booking or callback. Browsers do not deliver background alerts while the app is fully closed; no push subscription or paid SMS service is used.
 
 Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
@@ -91,7 +91,7 @@ To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=f
 
 Artisans can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the artisan portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. An artisan may optionally attach an available job; after approval, one purchased credit unlocks that job if the profile is verified and a spot remains. Any unused credits stay in the account balance.
 
-After submission, the portal offers a pre-filled WhatsApp message to send the receipt details to the admin. Set the optional `ADMIN_WHATSAPP_PHONE` environment variable to a Kenyan mobile number (`07...`, `01...`, or `254...`) to open that chat directly; if unset, WhatsApp opens its contact picker with the message ready.
+After submission, the portal offers a pre-filled WhatsApp message to send the receipt details to the admin. `ADMIN_WHATSAPP_PHONE` accepts a Kenyan mobile number (`07...`, `01...`, or `254...`) and defaults to `254729576473`; links open that direct chat instead of the WhatsApp contact picker. Booking and callback confirmations also provide a one-tap admin WhatsApp alert.
 
 Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the artisan's submission.
 

@@ -1,10 +1,28 @@
 (() => {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+  document.querySelectorAll("[data-ad-click]").forEach((link) => {
+    link.addEventListener("click", () => {
+      fetch(`/api/ad-click/${link.dataset.adClick}`, {
+        method: "POST",
+        headers: { "X-CSRFToken": csrfToken },
+        keepalive: true,
+      }).then((response) => {
+        if (!response.ok) throw new Error("Could not record sponsor click.");
+      }).catch((error) => {
+        console.error("Sponsor click tracking failed:", error);
+      });
+    });
+  });
   const installButtons = [
     document.getElementById("install-app-header"),
     document.getElementById("install-app-footer"),
   ].filter(Boolean);
   const iosInstallTip = document.getElementById("ios-install-tip");
+  const installPromptCard = document.getElementById("install-prompt-card");
+  const installPromptAction = document.getElementById("install-prompt-action");
+  const installPromptInstructions = document.getElementById("install-prompt-instructions");
+  const installPromptDismiss = document.getElementById("install-prompt-dismiss");
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   let deferredInstallPrompt = null;
   const isStandalone =
     window.matchMedia?.("(display-mode: standalone)").matches || Boolean(navigator.standalone);
@@ -29,12 +47,13 @@
       button.hidden = true;
     });
     if (iosInstallTip) iosInstallTip.hidden = true;
+    if (installPromptCard) installPromptCard.hidden = true;
   }
 
   if (isStandalone) {
     hideInstallOptions();
     recordPwaInstall();
-  } else if (iosInstallTip && /iphone|ipad|ipod/i.test(navigator.userAgent)) {
+  } else if (iosInstallTip && isIos) {
     iosInstallTip.hidden = false;
   }
 
@@ -63,11 +82,255 @@
     });
   });
 
-  window.addEventListener("appinstalled", recordPwaInstall);
+  installPromptDismiss?.addEventListener("click", () => {
+    try {
+      window.localStorage.setItem("kazipro-install-prompt-dismissed", "true");
+    } catch (error) {
+      console.error("Could not save install prompt preference:", error);
+    }
+    if (installPromptCard) installPromptCard.hidden = true;
+  });
+  installPromptAction?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "accepted") await recordPwaInstall();
+      } catch (error) {
+        console.error("Could not start app installation:", error);
+      } finally {
+        deferredInstallPrompt = null;
+        hideInstallOptions();
+      }
+      return;
+    }
+    if (installPromptInstructions) {
+      installPromptInstructions.textContent = isIos
+        ? "On iPhone Safari, tap Share → Add to Home Screen."
+        : "Open your browser menu and choose Install app or Add to Home Screen.";
+      installPromptInstructions.hidden = false;
+    }
+  });
+  window.setTimeout(() => {
+    if (isStandalone || !installPromptCard) return;
+    try {
+      if (window.localStorage.getItem("kazipro-install-prompt-dismissed") === "true") return;
+    } catch (error) {
+      console.error("Could not read install prompt preference:", error);
+    }
+    installPromptCard.hidden = false;
+    if (isIos && installPromptInstructions) {
+      installPromptInstructions.textContent = "On iPhone Safari, tap Share → Add to Home Screen.";
+      installPromptInstructions.hidden = false;
+      if (installPromptAction) installPromptAction.textContent = "How to install";
+    }
+  }, 6000);
+
+  window.addEventListener("appinstalled", () => {
+    recordPwaInstall();
+    hideInstallOptions();
+  });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch((error) => {
       console.error("Service worker registration failed:", error);
     });
+  }
+
+  const supportPanel = document.getElementById("support-chat-panel");
+  const supportToggle = document.getElementById("support-chat-toggle");
+  const adminWhatsAppPhone = (document.body.dataset.adminWhatsappPhone || "254729576473").replace(/\D/g, "");
+  const sendSupportMessage = (message) => {
+    const text = message.trim();
+    if (!text) return;
+    const url = `https://wa.me/${adminWhatsAppPhone}?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+  supportToggle?.addEventListener("click", () => {
+    const open = supportPanel?.hidden ?? true;
+    if (supportPanel) supportPanel.hidden = !open;
+    supportToggle.setAttribute("aria-expanded", String(open));
+  });
+  document.getElementById("support-chat-close")?.addEventListener("click", () => {
+    if (supportPanel) supportPanel.hidden = true;
+    supportToggle?.setAttribute("aria-expanded", "false");
+  });
+  document.querySelectorAll("[data-support-message]").forEach((button) => {
+    button.addEventListener("click", () => sendSupportMessage(button.dataset.supportMessage || ""));
+  });
+  document.getElementById("support-custom-send")?.addEventListener("click", () => {
+    sendSupportMessage(document.getElementById("support-custom-message")?.value || "");
+  });
+
+  const notificationBanner = document.querySelector("[data-local-notification-title]");
+  if (notificationBanner) {
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(notificationBanner.dataset.localNotificationTitle, {
+          body: notificationBanner.dataset.localNotificationBody || "",
+          icon: "/static/icons/app-icon-192.png",
+        });
+      } catch (error) {
+        console.error("Could not show request confirmation notification:", error);
+      }
+    }
+    try {
+      window.localStorage.removeItem("kazipro-followup-draft");
+    } catch (error) {
+      console.error("Could not clear the saved follow-up reminder:", error);
+    }
+  }
+
+  const adminAlertsButton = document.getElementById("enable-admin-alerts");
+  const adminAlertsStatus = document.getElementById("admin-alert-status");
+  if (adminAlertsButton) {
+    if (!("Notification" in window)) {
+      adminAlertsButton.disabled = true;
+      if (adminAlertsStatus) adminAlertsStatus.textContent = "This browser does not support notifications.";
+    } else {
+      adminAlertsButton.addEventListener("click", async () => {
+        adminAlertsButton.disabled = true;
+        try {
+          const permission = Notification.permission === "granted"
+            ? "granted"
+            : Notification.permission === "denied"
+              ? "denied"
+              : await Notification.requestPermission();
+          if (adminAlertsStatus) {
+            adminAlertsStatus.textContent = permission === "granted"
+              ? "Job and lead notifications are enabled for this browser."
+              : "Allow notifications in your browser settings to receive alerts.";
+          }
+          if (permission === "granted") {
+            try {
+              window.localStorage.setItem("kazipro-admin-alerts-enabled", "true");
+            } catch (error) {
+              console.error("Could not save admin alert preference:", error);
+            }
+          }
+        } catch (error) {
+          console.error("Could not enable admin notifications:", error);
+          if (adminAlertsStatus) adminAlertsStatus.textContent = "Notifications could not be enabled.";
+        } finally {
+          adminAlertsButton.disabled = false;
+        }
+      });
+    }
+  }
+
+  const exitReminder = document.getElementById("exit-reminder");
+  const closeExitReminder = document.getElementById("exit-reminder-close");
+  const exitReminderBooking = document.getElementById("exit-reminder-booking");
+  const exitReminderRegistration = document.getElementById("exit-reminder-registration");
+  const exitReminderStorageKey = "kazipro-exit-reminder-shown";
+  const followupDraftKey = "kazipro-followup-draft";
+  const submittedFormKey = "kazipro-form-submitted";
+  const safeStorageGet = (storage, key) => {
+    try {
+      return storage.getItem(key);
+    } catch (error) {
+      console.error("Could not read browser reminder settings:", error);
+      return null;
+    }
+  };
+  const safeStorageSet = (storage, key, value) => {
+    try {
+      storage.setItem(key, value);
+    } catch (error) {
+      console.error("Could not save browser reminder settings:", error);
+    }
+  };
+  const safeStorageRemove = (storage, key) => {
+    try {
+      storage.removeItem(key);
+    } catch (error) {
+      console.error("Could not clear browser reminder settings:", error);
+    }
+  };
+  let exitReminderShown = false;
+  const hasSubmittedForm = () => safeStorageGet(window.sessionStorage, submittedFormKey) === "true";
+  const exitReminderEligible = () =>
+    !hasSubmittedForm() &&
+    safeStorageGet(window.sessionStorage, exitReminderStorageKey) !== "true" &&
+    window.location.pathname !== "/admin";
+  const showExitReminder = () => {
+    if (
+      exitReminderShown ||
+      !exitReminder ||
+      !exitReminderEligible()
+    ) return;
+    exitReminderShown = true;
+    safeStorageSet(window.sessionStorage, exitReminderStorageKey, "true");
+    exitReminder.hidden = false;
+    closeExitReminder?.focus();
+  };
+  const hideExitReminder = () => {
+    if (exitReminder) exitReminder.hidden = true;
+  };
+  exitReminderBooking?.addEventListener("click", () => {
+    safeStorageSet(window.localStorage, followupDraftKey, "booking");
+  });
+  exitReminderRegistration?.addEventListener("click", () => {
+    safeStorageSet(window.localStorage, followupDraftKey, "registration");
+  });
+  closeExitReminder?.addEventListener("click", hideExitReminder);
+  exitReminder?.addEventListener("click", (event) => {
+    if (event.target === exitReminder) hideExitReminder();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideExitReminder();
+  });
+  if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: fine)").matches) {
+    document.addEventListener("mouseout", (event) => {
+      if (event.relatedTarget === null && event.clientY <= 0) showExitReminder();
+    });
+  }
+  if (exitReminderEligible() && window.matchMedia?.("(pointer: coarse)").matches) {
+    let inactivityTimer;
+    const resetInactivityTimer = () => {
+      window.clearTimeout(inactivityTimer);
+      inactivityTimer = window.setTimeout(showExitReminder, 25_000);
+    };
+    ["touchstart", "touchmove", "keydown", "scroll"].forEach((eventName) => {
+      document.addEventListener(eventName, resetInactivityTimer, { passive: true });
+    });
+    resetInactivityTimer();
+    const guardedUrl = window.location.href;
+    window.history.pushState({ kaziproExitGuard: true }, "", guardedUrl);
+    window.addEventListener("popstate", () => {
+      showExitReminder();
+    });
+  }
+  document.querySelectorAll("#booking-form, .callback-form, #fundi-register-form").forEach((form) => {
+    form.addEventListener("submit", () => {
+      safeStorageSet(window.sessionStorage, submittedFormKey, "true");
+      hideExitReminder();
+    });
+  });
+
+  const welcomeBackBar = document.getElementById("welcome-back-bar");
+  if (document.getElementById("lead-board")) {
+    safeStorageRemove(window.localStorage, followupDraftKey);
+  }
+  if (window.location.pathname === "/" && welcomeBackBar) {
+    const draftType = safeStorageGet(window.localStorage, followupDraftKey);
+    if (draftType) {
+      const welcomeCopy = document.getElementById("welcome-back-copy");
+      const welcomeAction = document.getElementById("welcome-back-action");
+      if (draftType === "registration") {
+        welcomeCopy.textContent = "Welcome back! Finish creating your KaziPro artisan profile and claim your trial credits.";
+        welcomeAction.textContent = "Finish Artisan Registration";
+        welcomeAction.href = "/fundis";
+      } else {
+        welcomeCopy.textContent = "Welcome back! Finish your booking or request a free callback from a local artisan.";
+        welcomeAction.textContent = "Continue Booking";
+        welcomeAction.href = "/#booking-form";
+      }
+      welcomeBackBar.hidden = false;
+      document.getElementById("welcome-back-dismiss")?.addEventListener("click", () => {
+        safeStorageRemove(window.localStorage, followupDraftKey);
+        welcomeBackBar.hidden = true;
+      });
+    }
   }
 
   let selectedLeadId = null;
@@ -215,8 +478,8 @@
   function updateJobAlertsButton() {
     if (!jobAlertsButton) return;
     jobAlertsButton.textContent = jobAlertsEnabled()
-      ? "Disable Browser Job Alerts"
-      : "Enable Browser Job Alerts";
+      ? "Disable Job & Lead Alerts"
+      : "Enable Job & Lead Alerts";
   }
 
   async function checkForNewJobAlerts(notifyExisting = false) {
@@ -283,7 +546,7 @@
         if (jobAlertsEnabled()) {
           try {
             window.localStorage.removeItem(jobAlertsEnabledKey);
-            jobAlertsButton.textContent = "Enable Browser Job Alerts";
+            jobAlertsButton.textContent = "Enable Job & Lead Alerts";
             if (jobAlertsStatus) jobAlertsStatus.textContent = "Browser job alerts are disabled.";
           } catch (error) {
             console.error("Could not disable browser job alerts:", error);

@@ -23,6 +23,15 @@
   {% if is_demo_admin or not allow_admin_actions %}<div class="notice demo-mode-banner mt-5">Read-only dashboard. Customer numbers are masked and management actions are disabled.</div>
   {% elif demo_mode %}<div class="notice demo-mode-banner mt-5">Demo mode is active for visitors. You are signed in with admin access and can verify real Paybill submissions.</div>{% endif %}
 
+  <section class="job-alert-settings mt-5" aria-labelledby="admin-alert-title">
+    <div>
+      <p class="section-kicker">BROWSER NOTIFICATIONS</p>
+      <h2 id="admin-alert-title">Stay updated on new job and callback requests</h2>
+      <p id="admin-alert-status" class="job-alert-status" aria-live="polite">Notifications are optional and stay on this device.</p>
+    </div>
+    <button id="enable-admin-alerts" class="button button-outline" type="button">Enable Job &amp; Lead Alerts</button>
+  </section>
+
   {% if not is_demo_admin and allow_admin_actions %}
   <section id="paybill-verification" class="paybill-admin-section mt-6">
     <div class="section-title-row">

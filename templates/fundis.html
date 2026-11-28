@@ -32,7 +32,7 @@
           <span class="free-pill">2 trial credits after approval</span>
         </div>
         <p class="muted mb-5 mt-2 text-sm">Tell customers what you do, where you work, and how you learned your trade.</p>
-        <form method="post" class="space-y-5">
+        <form id="fundi-register-form" method="post" class="space-y-5">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="register">
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="field-label">Your name<input name="fundi_name" maxlength="80" autocomplete="name" placeholder="e.g. Peter Maina" required></label>
@@ -108,7 +108,7 @@
       <p class="muted mt-1 text-sm">Alerts check for new trade and area matches while this portal is open or when you return to it. They do not run while the app is fully closed.</p>
       <p id="job-alert-status" class="job-alert-status" aria-live="polite"></p>
     </div>
-    <button id="enable-job-alerts" class="button button-outline" type="button">Enable Browser Job Alerts</button>
+    <button id="enable-job-alerts" class="button button-outline" type="button">Enable Job &amp; Lead Alerts</button>
   </section>
 
   {% if not fundi.verified %}<div class="notice notice-warn mt-5">Your account is waiting for admin verification. You can browse jobs, but can’t unlock customer numbers yet.</div>{% endif %}

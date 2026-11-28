@@ -160,7 +160,13 @@ app.config["ALLOW_ADMIN_ACTIONS"] = (
     os.getenv("ALLOW_ADMIN_ACTIONS", "false").strip().lower() == "true"
 )
 app.config["ADMIN_PASSWORD"] = os.getenv("ADMIN_PASSWORD", "admin1234")
-app.config["ADMIN_WHATSAPP_PHONE"] = os.getenv("ADMIN_WHATSAPP_PHONE", "").strip()
+configured_admin_whatsapp_phone = (
+    os.getenv("ADMIN_WHATSAPP_PHONE", "").strip() or "254729576473"
+)
+app.config["ADMIN_WHATSAPP_PHONE"] = (
+    format_kenyan_whatsapp_phone(configured_admin_whatsapp_phone)
+    or re.sub(r"[\s+]", "", configured_admin_whatsapp_phone)
+)
 if app.config["ADMIN_WHATSAPP_PHONE"] and not format_kenyan_whatsapp_phone(
     app.config["ADMIN_WHATSAPP_PHONE"]
 ):
@@ -202,7 +208,14 @@ if not app.config["DEV_MODE"]:
         raise RuntimeError("Set a unique ADMIN_PASSWORD of at least 12 characters before production.")
 
 
-def flash_with_whatsapp(text, phone, whatsapp_message, button_label):
+def flash_with_whatsapp(
+    text,
+    phone,
+    whatsapp_message,
+    button_label,
+    notification_title="",
+    notification_body="",
+):
     whatsapp_url = build_whatsapp_url(phone, whatsapp_message)
     if not whatsapp_url:
         flash(text, "success")
@@ -212,6 +225,8 @@ def flash_with_whatsapp(text, phone, whatsapp_message, button_label):
             "text": text,
             "whatsapp_url": whatsapp_url,
             "button_label": button_label,
+            "notification_title": notification_title,
+            "notification_body": notification_body,
         },
         "success",
     )
@@ -648,6 +663,7 @@ def inject_template_values():
         "adsense_client_id": app.config["ADSENSE_CLIENT_ID"],
         "adsense_slot_id": app.config["ADSENSE_SLOT_ID"],
         "custom_ad_script": app.config["CUSTOM_AD_SCRIPT"],
+        "admin_whatsapp_phone": app.config["ADMIN_WHATSAPP_PHONE"],
         "seo_meta": build_seo_metadata(),
     }
 
@@ -1002,6 +1018,21 @@ def sponsor_ad_click(ad_id):
     return redirect(destination, code=302)
 
 
+@app.post("/api/ad-click/<int:ad_id>")
+def record_sponsor_ad_click(ad_id):
+    ad = SponsorAd.query.filter_by(id=ad_id, is_active=True).first_or_404()
+    updated = db.session.execute(
+        update(SponsorAd)
+        .where(SponsorAd.id == ad.id, SponsorAd.is_active.is_(True))
+        .values(clicks=SponsorAd.clicks + 1)
+    )
+    if not updated.rowcount:
+        db.session.rollback()
+        abort(404)
+    db.session.commit()
+    return jsonify(recorded=True)
+
+
 @app.get("/manifest.json")
 def web_manifest():
     response = jsonify(
@@ -1286,6 +1317,22 @@ def book():
     )
     db.session.add(lead)
     db.session.commit()
+    admin_message = (
+        f"New KaziPro job request from {lead.customer_name}.\n"
+        f"Trade: {lead.category} · {lead.sub_service}\n"
+        f"Area: {lead.area} · Timing: {lead.urgency}\n"
+        f"Phone: {lead.customer_phone}\n"
+        f"Reference: {lead.tracking_code}\n"
+        f"Review requests: {app.config['PUBLIC_SITE_URL'].rstrip('/')}/admin"
+    )
+    flash_with_whatsapp(
+        "Your request is confirmed. KaziPro has notified local artisans.",
+        app.config["ADMIN_WHATSAPP_PHONE"],
+        admin_message,
+        f"Send Alert to Admin WhatsApp ({app.config['ADMIN_WHATSAPP_PHONE']})",
+        "KaziPro request submitted",
+        f"Your {lead.category} request in {lead.area} was submitted successfully.",
+    )
     return redirect(url_for("confirmation", reference=lead.reference))
 
 
@@ -1304,11 +1351,26 @@ def capture_marketing_lead():
         flash("Choose an interest and enter a valid county, town, or ward.", "error")
         return redirect(url_for("home") + "#callback")
 
-    db.session.add(
-        MarketingLead(name=name, phone=phone, interest=interest, ward=ward, utm_source=source)
+    marketing_lead = MarketingLead(
+        name=name, phone=phone, interest=interest, ward=ward, utm_source=source
     )
+    db.session.add(marketing_lead)
     db.session.commit()
-    flash("Thanks! We’ll call or WhatsApp you soon.", "success")
+    admin_message = (
+        f"New KaziPro callback request from {marketing_lead.name}.\n"
+        f"Phone: {marketing_lead.phone}\n"
+        f"Interest: {marketing_lead.interest}\n"
+        f"Area: {marketing_lead.ward}\n"
+        f"Source: {marketing_lead.utm_source}"
+    )
+    flash_with_whatsapp(
+        "Thanks! We’ll call or WhatsApp you soon.",
+        app.config["ADMIN_WHATSAPP_PHONE"],
+        admin_message,
+        f"Send Alert to Admin WhatsApp ({app.config['ADMIN_WHATSAPP_PHONE']})",
+        "KaziPro callback request submitted",
+        f"{marketing_lead.name} requested a callback about {marketing_lead.interest} in {marketing_lead.ward}.",
+    )
     return redirect(url_for("home") + "#callback")
 
 
@@ -2586,28 +2648,28 @@ def seed_database():
             sample_fundi.zones = SERVICE_ZONES
 
     sample_sponsor_name = "Advertise Your Ol Kalou Shop Here"
-    if not SponsorAd.query.filter_by(business_name=sample_sponsor_name).first():
-        sponsor_message = urlencode(
-            {
-                "text": (
-                    "I’m interested in advertising my Ol Kalou business on KaziPro. "
-                    "Please share available packages and Paybill 522522, Account 7971204."
-                )
-            }
+    sample_sponsor_message = (
+        "I’m interested in advertising my Ol Kalou business on KaziPro. "
+        "Please share available packages and Paybill 522522, Account 7971204."
+    )
+    sample_sponsor = SponsorAd.query.filter_by(
+        business_name=sample_sponsor_name
+    ).first()
+    if not sample_sponsor:
+        sample_sponsor = SponsorAd(
+            business_name=sample_sponsor_name,
+            tagline=(
+                "Reach local customers daily · Ask about sponsor packages "
+                "via WhatsApp or Paybill 522522, Account 7971204."
+            ),
+            badge_text="Sponsored · KaziPro Partner",
+            placement="home_middle",
+            is_active=True,
         )
-        db.session.add(
-            SponsorAd(
-                business_name=sample_sponsor_name,
-                tagline=(
-                    "Reach local customers daily · Ask about sponsor packages "
-                    "via WhatsApp or Paybill 522522, Account 7971204."
-                ),
-                whatsapp_url=f"https://wa.me/?{sponsor_message}",
-                badge_text="Sponsored · KaziPro Partner",
-                placement="home_middle",
-                is_active=True,
-            )
-        )
+        db.session.add(sample_sponsor)
+    sample_sponsor.whatsapp_url = build_whatsapp_url(
+        app.config["ADMIN_WHATSAPP_PHONE"], sample_sponsor_message
+    )
     db.session.commit()
 
 

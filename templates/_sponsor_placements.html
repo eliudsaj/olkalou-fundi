@@ -7,9 +7,7 @@
     {% if sponsor.phone %}<small>Local contact: {{ sponsor.phone }}</small>{% endif %}
   </div>
   <div class="local-sponsor-actions">
-    {% if sponsor.whatsapp_url %}
-    <a class="button button-whatsapp" href="{{ url_for('sponsor_ad_click', ad_id=sponsor.id, target='whatsapp') }}" rel="sponsored nofollow">WhatsApp inquiry</a>
-    {% endif %}
+    <a class="button button-whatsapp" data-ad-click="{{ sponsor.id }}" href="https://wa.me/{{ admin_whatsapp_phone }}?text={{ ('Hello KaziPro, I am interested in the Ol Kalou sponsor listing: ' ~ sponsor.business_name ~ '. Please share details.')|urlencode }}" target="_blank" rel="sponsored nofollow noopener noreferrer">WhatsApp inquiry</a>
     {% if sponsor.website_url %}
     <a class="button button-outline" href="{{ url_for('sponsor_ad_click', ad_id=sponsor.id, target='website') }}" rel="sponsored nofollow">Visit website</a>
     {% endif %}

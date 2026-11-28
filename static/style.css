@@ -90,3 +90,33 @@ a{color:inherit;text-decoration:none}
 .flash-with-action{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.flash-with-action .button{white-space:normal;text-align:center}.dispatch-cell{min-width:190px}.dispatch-cell>strong,.dispatch-cell>span{display:block;margin-bottom:6px}.dispatch-cell .whatsapp-table-action{display:inline-flex;margin:0 0 8px;white-space:normal;text-align:left}.job-alert-settings{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border:1px solid #dce9df;border-radius:16px;background:#f7fbf7;padding:16px}.job-alert-settings h2{margin-top:5px;color:#203b30;font-size:15px;font-weight:800}.job-alert-settings .button{white-space:normal}.job-alert-status{min-height:16px;margin-top:5px;color:#14744c;font-size:11px;font-weight:700}
 .training-background-badge{display:inline-flex;align-items:center;width:fit-content;margin-top:9px;border:1px solid #cfe5d4;border-radius:999px;background:#f1f8f2;padding:6px 9px;color:#176e49;font-size:10px;font-weight:800;line-height:1.35}.profile-training-badge{margin-top:12px}
 @media(max-width:520px){.job-alert-settings .button{width:100%}.flash-with-action .button{width:100%}}
+
+html{scroll-behavior:smooth}
+[hidden]{display:none!important}
+.popup-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#10291dcc;padding:18px}
+.exit-reminder-card{position:relative;width:min(100%,440px);display:grid;gap:12px;border:1px solid #dfe9e1;border-radius:22px;background:#fff;padding:26px;box-shadow:0 24px 80px #10291d55}
+.exit-reminder-card h2{max-width:350px;color:#18382b;font-size:clamp(22px,6vw,30px);font-weight:900;letter-spacing:-.04em;line-height:1.12}
+.exit-reminder-card>.button{min-height:48px;white-space:normal;text-align:center}
+.popup-close{display:grid;width:34px;height:34px;place-items:center;border:0;border-radius:50%;background:#eef4ef;color:#42574b;font-size:23px;line-height:1;cursor:pointer}
+.exit-reminder-card>.popup-close{position:absolute;top:12px;right:12px}
+.floating-install-card{position:fixed;z-index:70;left:12px;bottom:calc(82px + env(safe-area-inset-bottom));width:min(310px,calc(100vw - 24px));border:1px solid #cfe0d5;border-radius:16px;background:#fff;padding:15px 48px 14px 15px;box-shadow:0 12px 38px #12382a24}
+.floating-install-card>.popup-close{position:absolute;top:9px;right:9px}
+.floating-install-card>strong{display:block;color:#173c2c;font-size:14px;font-weight:900}
+.floating-install-card>p{margin:4px 0 9px;color:#68776f;font-size:11px;line-height:1.5}
+.floating-install-card>.button{min-height:38px;padding:8px 13px;font-size:11px}
+.floating-install-card .install-prompt-instructions{margin-bottom:0;color:#176e49;font-weight:700}
+.support-chat-widget{position:fixed;z-index:75;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:grid;justify-items:end;gap:9px}
+.support-chat-toggle{display:inline-flex;align-items:center;gap:8px;min-height:48px;border:0;border-radius:999px;background:#08734d;padding:0 17px;color:#fff;font-size:12px;font-weight:850;box-shadow:0 8px 24px #12382a38;cursor:pointer}
+.support-chat-toggle span{font-size:17px}
+.support-chat-panel{width:min(350px,calc(100vw - 24px));border:1px solid #dfe9e1;border-radius:18px;background:#fff;padding:15px;box-shadow:0 14px 40px #12382a2b}
+.support-chat-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;color:#173c2c;font-size:14px}
+.support-chat-panel>.muted{margin-bottom:9px;font-size:11px}
+.support-quick-messages{display:grid;gap:6px}
+.support-quick-messages button{border:1px solid #e1eae2;border-radius:10px;background:#f8fbf8;padding:9px 10px;color:#315141;font-size:11px;font-weight:750;text-align:left;cursor:pointer}
+.support-custom-label{display:block;margin:11px 0 5px;color:#52675a;font-size:10px;font-weight:800}
+.support-chat-panel textarea{width:100%;resize:vertical;border:1px solid #dce5dd;border-radius:9px;padding:9px;color:#18382b;font-size:12px}
+.support-chat-panel>.button{min-height:40px;margin-top:8px}
+.welcome-back-bar{position:fixed;z-index:80;top:10px;left:50%;display:flex;width:min(720px,calc(100vw - 20px));transform:translateX(-50%);align-items:center;gap:10px;border:1px solid #cfe0d5;border-radius:14px;background:#fff;padding:11px 42px 11px 13px;color:#315141;font-size:12px;box-shadow:0 9px 28px #12382a22}
+.welcome-back-bar .button{flex:none;min-height:38px;padding:8px 11px;font-size:10px}
+.welcome-back-dismiss{position:absolute;top:6px;right:6px;border:0;background:transparent;color:#607168;font-size:19px;cursor:pointer}
+@media(max-width:520px){.welcome-back-bar{align-items:flex-start;flex-direction:column}.welcome-back-bar .button{width:100%}.support-chat-toggle{width:48px;justify-content:center;padding:0;font-size:0}.support-chat-toggle span{font-size:20px}.floating-install-card{bottom:calc(72px + env(safe-area-inset-bottom))}}
