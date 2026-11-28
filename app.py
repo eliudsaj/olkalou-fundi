@@ -9,6 +9,7 @@ import secrets
 import subprocess
 import tempfile
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -47,6 +48,10 @@ load_dotenv()
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
+_admin_notification_executor = ThreadPoolExecutor(
+    max_workers=2,
+    thread_name_prefix="kazipro-admin-whatsapp",
+)
 
 PROMO_CONVERSION_MAX_BYTES = 25 * 1024 * 1024
 PROMO_CONVERSION_REQUEST_BYTES = PROMO_CONVERSION_MAX_BYTES + 1024 * 1024
@@ -148,6 +153,70 @@ def build_whatsapp_url(phone, message):
     return f"https://wa.me{recipient}?{urlencode({'text': message})}"
 
 
+def wants_json_response():
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or request.accept_mimetypes.best == "application/json"
+    )
+
+
+def _send_admin_whatsapp(phone, message_text, callmebot_api_key, admin_webhook_url):
+    try:
+        if callmebot_api_key:
+            response = requests.get(
+                "https://api.callmebot.com/whatsapp.php",
+                params={
+                    "phone": phone,
+                    "text": message_text,
+                    "apikey": callmebot_api_key,
+                },
+                timeout=4,
+                allow_redirects=False,
+            )
+        elif admin_webhook_url:
+            webhook = urlsplit(admin_webhook_url)
+            if webhook.scheme != "https" or not webhook.netloc:
+                logger.error("ADMIN_WEBHOOK_URL must be an HTTPS URL.")
+                return False
+            response = requests.post(
+                admin_webhook_url,
+                json={"phone": phone, "message": message_text},
+                timeout=4,
+                allow_redirects=False,
+            )
+        else:
+            return False
+        response.raise_for_status()
+        if response.is_redirect:
+            logger.error("Admin WhatsApp notification endpoint returned a redirect.")
+            return False
+        return True
+    except requests.RequestException as error:
+        logger.warning(
+            "Could not deliver the asynchronous admin WhatsApp notification (%s).",
+            type(error).__name__,
+        )
+        return False
+
+
+def notify_admin_whatsapp(message_text):
+    phone = format_kenyan_whatsapp_phone(app.config["ADMIN_WHATSAPP_PHONE"])
+    if not phone or not (
+        app.config["CALLMEBOT_API_KEY"] or app.config["ADMIN_WEBHOOK_URL"]
+    ):
+        return
+    try:
+        _admin_notification_executor.submit(
+            _send_admin_whatsapp,
+            phone,
+            message_text,
+            app.config["CALLMEBOT_API_KEY"],
+            app.config["ADMIN_WEBHOOK_URL"],
+        )
+    except RuntimeError:
+        logger.exception("Could not enqueue the admin WhatsApp notification.")
+
+
 app = Flask(__name__)
 app.request_class = KaziProRequest
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-prod")
@@ -182,6 +251,8 @@ app.config["ADMIN_WHATSAPP_PHONE"] = (
     format_kenyan_whatsapp_phone(configured_admin_whatsapp_phone)
     or re.sub(r"[\s+]", "", configured_admin_whatsapp_phone)
 )
+app.config["CALLMEBOT_API_KEY"] = os.getenv("CALLMEBOT_API_KEY", "").strip()
+app.config["ADMIN_WEBHOOK_URL"] = os.getenv("ADMIN_WEBHOOK_URL", "").strip()
 if app.config["ADMIN_WHATSAPP_PHONE"] and not format_kenyan_whatsapp_phone(
     app.config["ADMIN_WHATSAPP_PHONE"]
 ):
@@ -1051,10 +1122,14 @@ def submit_customer_review():
         or len(comment) < 10
         or len(comment) > 1200
     ):
-        flash(
+        error = (
             "Please check your name, location, trade, rating and review "
-            "(10–1,200 characters).",
-            "error",
+            "(10–1,200 characters)."
+        )
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        flash(
+            error, "error"
         )
         return redirect(url_for("home") + "#reviews")
 
@@ -1068,7 +1143,10 @@ def submit_customer_review():
         )
     )
     db.session.commit()
-    flash("Thank you. Your review is saved and will appear after admin approval.", "success")
+    success_message = "Thank you. Your review is saved and will appear after admin approval."
+    if wants_json_response():
+        return jsonify(ok=True, message=success_message)
+    flash(success_message, "success")
     return redirect(url_for("home") + "#reviews")
 
 
@@ -1567,13 +1645,22 @@ def book():
         or not valid_service_location(area)
         or urgency not in URGENCIES
     ):
-        flash("Choose a trade, specific service, location, and urgency.", "error")
+        error = "Choose a trade, specific service, location, and urgency."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        flash(error, "error")
         return redirect(url_for("home"))
     if not name or len(name) > 80 or len(description) < 10 or len(description) > 1200:
-        flash("Add your name and a job description between 10 and 1,200 characters.", "error")
+        error = "Add your name and a job description between 10 and 1,200 characters."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        flash(error, "error")
         return redirect(url_for("home"))
     if not valid_kenyan_phone(phone):
-        flash("Enter a valid Kenyan mobile number, for example 0712 345 678.", "error")
+        error = "Enter a valid Kenyan mobile number, for example 0712 345 678."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        flash(error, "error")
         return redirect(url_for("home"))
 
     lead = Lead(
@@ -1597,6 +1684,17 @@ def book():
         f"Reference: {lead.tracking_code}\n"
         f"Review requests: {app.config['PUBLIC_SITE_URL'].rstrip('/')}/admin"
     )
+    whatsapp_url = build_whatsapp_url(
+        app.config["ADMIN_WHATSAPP_PHONE"],
+        admin_message,
+    )
+    notify_admin_whatsapp(admin_message)
+    if wants_json_response():
+        return jsonify(
+            ok=True,
+            message="Your request is confirmed. KaziPro has notified local artisans.",
+            whatsapp_url=whatsapp_url,
+        )
     flash_with_whatsapp(
         "Your request is confirmed. KaziPro has notified local artisans.",
         app.config["ADMIN_WHATSAPP_PHONE"],
@@ -1617,14 +1715,20 @@ def capture_marketing_lead():
     ward = request.form.get("ward", "").strip()
     source = normalized_marketing_source(request.form.get("utm_source", ""))
     if not name or len(name) > 80 or not valid_kenyan_phone(phone):
+        error = "Enter your name and a valid 07/01 Kenyan phone number."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
         flash(
-            "Enter your name and a valid 07/01 Kenyan phone number.",
+            error,
             "callback_error",
         )
         return redirect(url_for("home") + "#callback-section")
     if interest not in MARKETING_INTERESTS or not valid_service_location(ward):
+        error = "Choose an interest and enter a valid county, town, or ward."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
         flash(
-            "Choose an interest and enter a valid county, town, or ward.",
+            error,
             "callback_error",
         )
         return redirect(url_for("home") + "#callback-section")
@@ -1645,9 +1749,17 @@ def capture_marketing_lead():
         app.config["ADMIN_WHATSAPP_PHONE"],
         admin_message,
     )
+    notify_admin_whatsapp(admin_message)
+    success_message = "Thanks! Your callback request was received. We’ll call or WhatsApp you soon."
+    if wants_json_response():
+        return jsonify(
+            ok=True,
+            message=success_message,
+            whatsapp_url=whatsapp_url,
+        )
     flash(
         {
-            "text": "Thanks! Your callback request was received. We’ll call or WhatsApp you soon.",
+            "text": success_message,
             "whatsapp_url": whatsapp_url,
             "button_label": (
                 "Send Alert to KaziPro WhatsApp "
@@ -2520,7 +2632,10 @@ def admin_sponsor_create():
         or len(badge_text) > 80
         or placement not in SPONSOR_PLACEMENTS
     ):
-        flash("Check the sponsor name, tagline, phone, and placement.", "error")
+        error = "Check the sponsor name, tagline, phone, and placement."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        flash(error, "error")
         return redirect(url_for("admin") + "#sponsors")
 
     if phone and not whatsapp_url:
@@ -2532,7 +2647,10 @@ def admin_sponsor_create():
         or (whatsapp_url and not valid_ad_destination(whatsapp_url))
         or (website_url and not valid_ad_destination(website_url))
     ):
-        flash("Add a valid HTTPS WhatsApp or website link for this sponsor.", "error")
+        error = "Add a valid HTTPS WhatsApp or website link for this sponsor."
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        flash(error, "error")
         return redirect(url_for("admin") + "#sponsors")
 
     db.session.add(
@@ -2547,7 +2665,10 @@ def admin_sponsor_create():
         )
     )
     db.session.commit()
-    flash(f"Sponsor banner for {business_name} added.", "success")
+    success_message = f"Sponsor banner for {business_name} added."
+    if wants_json_response():
+        return jsonify(ok=True, message=success_message)
+    flash(success_message, "success")
     return redirect(url_for("admin") + "#sponsors")
 
 

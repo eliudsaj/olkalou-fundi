@@ -44,7 +44,7 @@
 </section>
 
 <section class="mx-auto max-w-6xl px-4 pb-14 sm:px-6">
-  <form method="post" action="{{ url_for('book') }}" class="booking-card marketplace-form" id="booking-form" data-preselected-category="{{ preselected_category }}">
+  <form method="post" action="{{ url_for('book') }}" class="booking-card marketplace-form" id="booking-form" data-ajax-form data-preselected-category="{{ preselected_category }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-heading">
       <div><p class="section-kicker">01 — CHOOSE YOUR TRADE</p><h2>What do you need help with?</h2></div>
@@ -156,7 +156,7 @@
       <h2>Not ready to book?</h2>
       <p class="muted mt-2">Drop your number for a quick call or WhatsApp about a service or price estimate.</p>
     </div>
-    <form id="callback-form" method="POST" action="{{ url_for('capture_marketing_lead') }}" class="callback-form">
+    <form id="callback-form" method="POST" action="{{ url_for('capture_marketing_lead') }}" class="callback-form" data-ajax-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="utm_source" value="{{ marketing_source }}">
       <label class="field-label">Your name
@@ -230,7 +230,7 @@
     <form method="dialog"><button class="popup-close" type="submit" aria-label="Close review form">×</button></form>
   </div>
   <p class="muted mt-2 text-sm">Reviews are shown publicly after KaziPro admin approval. Please don’t include your phone number.</p>
-  <form class="review-form" method="post" action="{{ url_for('submit_customer_review') }}">
+  <form class="review-form" method="post" action="{{ url_for('submit_customer_review') }}" data-ajax-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="field-label">Your name
       <input name="reviewer_name" maxlength="80" autocomplete="name" required>

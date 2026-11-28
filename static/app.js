@@ -824,7 +824,140 @@
       event.preventDefault();
       categoryError?.classList.remove("hidden");
       document.querySelector(".category-card")?.focus();
+      showSmartAlertToast({
+        ok: false,
+        message: "Choose a trade to see the services available before submitting.",
+      });
     }
+  });
+
+  let smartAlertRegion = document.getElementById("smart-alert-toast-region");
+  function showSmartAlertToast({ ok, message, whatsappUrl = "", pending = false }) {
+    if (!smartAlertRegion) {
+      smartAlertRegion = document.createElement("div");
+      smartAlertRegion.id = "smart-alert-toast-region";
+      smartAlertRegion.className = "smart-alert-toast-region";
+      smartAlertRegion.setAttribute("aria-live", "polite");
+      smartAlertRegion.setAttribute("aria-relevant", "additions");
+      document.body.append(smartAlertRegion);
+    }
+
+    const toast = document.createElement("section");
+    toast.className = `smart-alert-toast ${pending ? "pending" : ok ? "success" : "error"}`;
+    toast.setAttribute("role", pending || ok ? "status" : "alert");
+    const copy = document.createElement("p");
+    copy.className = "smart-alert-toast-message";
+    copy.textContent = message;
+    const dismiss = document.createElement("button");
+    dismiss.className = "popup-close smart-alert-toast-dismiss";
+    dismiss.type = "button";
+    dismiss.setAttribute("aria-label", "Dismiss notification");
+    dismiss.textContent = "×";
+    dismiss.addEventListener("click", () => toast.remove());
+    toast.append(copy, dismiss);
+
+    if (!pending && ok && whatsappUrl) {
+      try {
+        const destination = new URL(whatsappUrl);
+        if (destination.protocol === "https:" && destination.hostname === "wa.me") {
+          const whatsappButton = document.createElement("a");
+          whatsappButton.className = "button button-whatsapp smart-alert-whatsapp";
+          whatsappButton.href = destination.href;
+          whatsappButton.target = "_blank";
+          whatsappButton.rel = "noopener noreferrer";
+          whatsappButton.textContent = "Open WhatsApp Alert";
+          toast.append(whatsappButton);
+        }
+      } catch (error) {
+        console.error("Could not validate the admin WhatsApp alert URL:", error);
+      }
+    }
+
+    smartAlertRegion.append(toast);
+    if (!pending) window.setTimeout(() => toast.remove(), ok ? 10000 : 12000);
+    return toast;
+  }
+
+  document.querySelectorAll("form[data-ajax-form]").forEach((form) => {
+    let validationToastShown = false;
+    form.addEventListener("invalid", (event) => {
+      if (validationToastShown) return;
+      validationToastShown = true;
+      showSmartAlertToast({
+        ok: false,
+        message: event.target.validationMessage || "Please check the required form fields.",
+      });
+      window.setTimeout(() => {
+        validationToastShown = false;
+      }, 12000);
+    }, true);
+    form.addEventListener("submit", async (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const submitter = event.submitter;
+      if (submitter) submitter.disabled = true;
+      form.setAttribute("aria-busy", "true");
+      const pendingToast = showSmartAlertToast({
+        ok: true,
+        message: "Sending your request securely…",
+        pending: true,
+      });
+      try {
+        const response = await fetch(form.action, {
+          method: form.method || "POST",
+          body: new FormData(form),
+          credentials: "same-origin",
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json",
+          },
+        });
+        const result = await response.json();
+        pendingToast.remove();
+        if (!response.ok || !result.ok) {
+          showSmartAlertToast({
+            ok: false,
+            message: result.error || "We couldn’t submit the form. Please check your details and try again.",
+          });
+          return;
+        }
+
+        showSmartAlertToast({
+          ok: true,
+          message: result.message || "Your form was submitted successfully.",
+          whatsappUrl: result.whatsapp_url || "",
+        });
+        form.reset();
+        if (form === bookingForm) {
+          document.querySelectorAll(".category-card").forEach((card) => {
+            card.classList.remove("selected");
+            card.setAttribute("aria-pressed", "false");
+          });
+          selectedCategory.value = "";
+          subService.replaceChildren(new Option("Choose a trade first", ""));
+          subService.disabled = true;
+          categoryError?.classList.add("hidden");
+          if (bookingPin) {
+            bookingPin.remove();
+            bookingPin = null;
+          }
+          if (bookingMap) bookingMap.setView([-0.2714, 36.3788], 12);
+        }
+        if (form.classList.contains("review-form") && reviewDialog?.open) {
+          reviewDialog.close();
+        }
+      } catch (error) {
+        pendingToast.remove();
+        console.error("AJAX form submission failed:", error);
+        showSmartAlertToast({
+          ok: false,
+          message: "We couldn’t reach KaziPro. Check your connection and try again.",
+        });
+      } finally {
+        form.removeAttribute("aria-busy");
+        if (submitter) submitter.disabled = false;
+      }
+    });
   });
 
   document.querySelectorAll(".trade-pill").forEach((pill) => {

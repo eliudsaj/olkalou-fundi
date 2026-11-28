@@ -7,7 +7,7 @@ import unittest
 from html import escape, unescape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateTable
@@ -27,6 +27,8 @@ os.environ.update(
     }
 )
 
+import app as app_module
+
 from app import (
     CustomerReview,
     Fundi,
@@ -44,6 +46,7 @@ from app import (
     format_kenyan_whatsapp_phone,
     limiter,
     normalize_database_url,
+    notify_admin_whatsapp,
     seed_database,
     service_area_matches,
 )
@@ -63,6 +66,78 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertTrue(service_area_matches("Ol Kalou Town", ["Ol Kalou Town"]))
         self.assertTrue(service_area_matches("Engineer, Nyandarua", ["Engineer"]))
         self.assertFalse(service_area_matches("Nyahururu", ["Rurii"]))
+
+    def test_admin_whatsapp_dispatch_is_queued_and_uses_four_second_timeout(self):
+        message = "New KaziPro job request."
+        with patch.dict(
+            app.config,
+            {
+                "ADMIN_WHATSAPP_PHONE": "254729576473",
+                "CALLMEBOT_API_KEY": "test-callmebot-key",
+                "ADMIN_WEBHOOK_URL": "",
+            },
+        ):
+            with patch("app._admin_notification_executor.submit") as submit:
+                notify_admin_whatsapp(message)
+            submit.assert_called_once_with(
+                app_module._send_admin_whatsapp,
+                "254729576473",
+                message,
+                "test-callmebot-key",
+                "",
+            )
+
+        response = Mock()
+        response.is_redirect = False
+        with patch("app.requests.get", return_value=response) as get:
+            result = app_module._send_admin_whatsapp(
+                "254729576473",
+                message,
+                "test-callmebot-key",
+                "",
+            )
+        self.assertTrue(result)
+        get.assert_called_once_with(
+            "https://api.callmebot.com/whatsapp.php",
+            params={
+                "phone": "254729576473",
+                "text": message,
+                "apikey": "test-callmebot-key",
+            },
+            timeout=4,
+            allow_redirects=False,
+        )
+
+        webhook_response = Mock()
+        webhook_response.is_redirect = False
+        webhook_url = "https://hooks.example.co.ke/kazipro"
+        with patch("app.requests.post", return_value=webhook_response) as post:
+            result = app_module._send_admin_whatsapp(
+                "254729576473",
+                message,
+                "",
+                webhook_url,
+            )
+        self.assertTrue(result)
+        post.assert_called_once_with(
+            webhook_url,
+            json={"phone": "254729576473", "message": message},
+            timeout=4,
+            allow_redirects=False,
+        )
+        with patch(
+            "app.requests.post",
+            side_effect=app_module.requests.Timeout("webhook timed out"),
+        ) as timed_out_post:
+            self.assertFalse(
+                app_module._send_admin_whatsapp(
+                    "254729576473",
+                    message,
+                    "",
+                    webhook_url,
+                )
+            )
+        self.assertEqual(timed_out_post.call_args.kwargs["timeout"], 4)
 
     def test_postgres_urls_use_psycopg_driver_and_keep_supported_options(self):
         normalized = normalize_database_url(
@@ -764,6 +839,146 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(".floating-install-launcher{position:fixed;z-index:9998;", style_text)
         self.assertIn(".support-chat-widget{position:fixed;z-index:9999;", style_text)
         self.assertIn(".modal-backdrop{position:fixed;inset:0;z-index:10000;", style_text)
+
+    def test_ajax_forms_return_json_and_leads_queue_admin_notifications(self):
+        client = app.test_client()
+        token, homepage = self.csrf_token(client, "/")
+        self.assertIn(b'id="booking-form" data-ajax-form', homepage)
+        self.assertIn(b'id="callback-form"', homepage)
+        self.assertIn(b'class="review-form" method="post"', homepage)
+        ajax_headers = {"X-Requested-With": "XMLHttpRequest"}
+
+        booking_data = {
+            "csrf_token": token,
+            "category": "Plumbing & Pipe Fitting",
+            "sub_service": "Pipe Repairs & Leaks",
+            "area": "Rurii",
+            "urgency": "Today",
+            "description": "A pipe under the sink is leaking and needs repair.",
+            "name": "Wanjiku Njeri",
+            "phone": "0712345678",
+        }
+        invalid_booking = client.post(
+            "/book",
+            data=dict(booking_data, phone="123"),
+            headers=ajax_headers,
+        )
+        self.assertEqual(invalid_booking.status_code, 400)
+        self.assertFalse(invalid_booking.json["ok"])
+        self.assertIn("valid Kenyan mobile number", invalid_booking.json["error"])
+        with patch("app.notify_admin_whatsapp") as notify:
+            booking = client.post("/book", data=booking_data, headers=ajax_headers)
+        self.assertEqual(booking.status_code, 200)
+        self.assertTrue(booking.json["ok"])
+        self.assertIn("https://wa.me/254711111222?text=", booking.json["whatsapp_url"])
+        notify.assert_called_once()
+        with app.app_context():
+            saved_booking = Lead.query.filter_by(customer_name="Wanjiku Njeri").one()
+            self.assertEqual(saved_booking.area, "Rurii")
+
+        callback_data = {
+            "csrf_token": token,
+            "name": "Amina Wanjiku",
+            "phone": "0712345678",
+            "interest": "Need an Artisan",
+            "ward": "Engineer",
+        }
+        invalid_callback = client.post(
+            "/marketing-lead",
+            data=dict(callback_data, phone="123"),
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(invalid_callback.status_code, 400)
+        self.assertFalse(invalid_callback.json["ok"])
+        with patch("app.notify_admin_whatsapp") as notify:
+            callback = client.post(
+                "/marketing-lead",
+                data=callback_data,
+                headers={"Accept": "application/json"},
+            )
+        self.assertEqual(callback.status_code, 200)
+        self.assertTrue(callback.json["ok"])
+        self.assertIn("https://wa.me/254711111222?text=", callback.json["whatsapp_url"])
+        notify.assert_called_once()
+        with app.app_context():
+            self.assertEqual(
+                MarketingLead.query.filter_by(name="Amina Wanjiku").count(),
+                1,
+            )
+
+        invalid_review = client.post(
+            "/reviews",
+            data={
+                "csrf_token": token,
+                "reviewer_name": "Amina",
+                "ward": "Rurii",
+                "trade_name": "Plumbing & Pipe Fitting",
+                "rating": "0",
+                "comment": "This review rating is invalid.",
+            },
+            headers=ajax_headers,
+        )
+        self.assertEqual(invalid_review.status_code, 400)
+        self.assertFalse(invalid_review.json["ok"])
+        review = client.post(
+            "/reviews",
+            data={
+                "csrf_token": token,
+                "reviewer_name": "Amina Wanjiku",
+                "ward": "Rurii",
+                "trade_name": "Plumbing & Pipe Fitting",
+                "rating": "5",
+                "comment": "The artisan arrived on time and repaired our leaking pipe.",
+            },
+            headers=ajax_headers,
+        )
+        self.assertEqual(review.status_code, 200)
+        self.assertTrue(review.json["ok"])
+
+        admin_token, _ = self.csrf_token(client, "/admin")
+        client.post(
+            "/admin",
+            data={
+                "csrf_token": admin_token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        admin_token, admin_page = self.csrf_token(client, "/admin")
+        self.assertIn(b'class="sponsor-admin-form mt-4" method="post"', admin_page)
+        self.assertIn(b'data-ajax-form', admin_page)
+        invalid_sponsor = client.post(
+            "/admin/sponsors",
+            data={
+                "csrf_token": admin_token,
+                "business_name": "Bad Link Sponsor",
+                "tagline": "This invalid link must be rejected.",
+                "whatsapp_url": "javascript:alert(1)",
+                "placement": "home_middle",
+            },
+            headers=ajax_headers,
+        )
+        self.assertEqual(invalid_sponsor.status_code, 400)
+        self.assertFalse(invalid_sponsor.json["ok"])
+        sponsor = client.post(
+            "/admin/sponsors",
+            data={
+                "csrf_token": admin_token,
+                "business_name": "AJAX Sponsor",
+                "tagline": "A sponsor saved without leaving the dashboard.",
+                "website_url": "https://example.co.ke",
+                "placement": "home_middle",
+            },
+            headers=ajax_headers,
+        )
+        self.assertEqual(sponsor.status_code, 200)
+        self.assertTrue(sponsor.json["ok"])
+        self.assertIn("AJAX Sponsor", sponsor.json["message"])
+        script_response = client.get("/static/app.js")
+        script_text = script_response.get_data(as_text=True)
+        script_response.close()
+        self.assertIn('document.querySelectorAll("form[data-ajax-form]")', script_text)
+        self.assertIn("Sending your request securely", script_text)
+        self.assertIn("Open WhatsApp Alert", script_text)
 
     def test_booking_map_is_homepage_only_and_linked_to_location_input(self):
         client = app.test_client()

@@ -95,6 +95,10 @@ After submission, the portal offers a pre-filled WhatsApp message to send the re
 
 Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the artisan's submission.
 
+## Form alerts and automatic WhatsApp notifications
+
+Booking, callback, review, and sponsor creation forms use JSON/fetch submissions when JavaScript is available and show a closable Smart Alert Toast without navigating away. Standard POST/redirect/flash responses remain available when JavaScript is disabled. To send a server-side admin notification for new bookings and callbacks, configure either `CALLMEBOT_API_KEY` or `ADMIN_WEBHOOK_URL` in the private environment. CallMeBot is preferred when both are set; the webhook must use HTTPS and receives a JSON object with `phone` and `message`. Delivery runs asynchronously with a four-second request timeout and does not delay or fail form submissions. The notification includes submitted contact details, so configure only a trusted provider and handle customer data according to the privacy policy.
+
 Configure this callback URL in your IntaSend integration:
 
 ```

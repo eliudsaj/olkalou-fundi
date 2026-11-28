@@ -128,7 +128,7 @@
     {% if is_demo_admin or not allow_admin_actions %}
     <div class="notice demo-mode-banner mt-4">Sponsor management is read-only. Sign in with an admin account that has management actions enabled to add or change banners.</div>
     {% else %}
-    <form class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}">
+    <form class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}" data-ajax-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="field-label">Business name
         <input name="business_name" maxlength="120" required placeholder="e.g. Ol Kalou Hardware">
