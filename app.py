@@ -140,10 +140,11 @@ app.config["ADMIN_PASSWORD"] = os.getenv("ADMIN_PASSWORD", "admin1234")
 app.config["INTASEND_PUBLISHABLE_KEY"] = os.getenv("INTASEND_PUBLISHABLE_KEY", "")
 app.config["INTASEND_SECRET_KEY"] = os.getenv("INTASEND_SECRET_KEY", "")
 app.config["BASE_URL"] = os.getenv(
-    "BASE_URL", os.getenv("RENDER_EXTERNAL_URL", "http://127.0.0.1:5000")
+    "BASE_URL",
+    os.getenv("RENDER_EXTERNAL_URL", "https://kazipro.elysee.co.ke"),
 ).rstrip("/")
 app.config["PUBLIC_SITE_URL"] = os.getenv(
-    "PUBLIC_SITE_URL", "https://olkalou-fundis.elysee.co.ke"
+    "PUBLIC_SITE_URL", "https://kazipro.elysee.co.ke"
 ).rstrip("/")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -619,9 +620,9 @@ def home():
 @app.get("/manifest.json")
 def web_manifest():
     response = jsonify(
-        name="Ol Kalou Fundi & Services",
-        short_name="Ol Kalou Fundi",
-        description="Trusted local VTC artisans and services in Ol Kalou, Kenya.",
+        name="KaziPro — Ol Kalou & Nyandarua",
+        short_name="KaziPro",
+        description="Trusted VTC Fundis & Services in Ol Kalou & Nyandarua.",
         id="/",
         start_url="/?source=pwa",
         scope="/",
@@ -686,7 +687,7 @@ def promo():
             "text_template": (
                 "Ol Kalou homeowners and farmers: Need a trusted plumber, electrician, "
                 "welder, mechanic, or rider? Find verified local VTC fundis for home "
-                "repairs, farm projects, transport, and more. Post your job in minutes "
+                "repairs, farm projects, transport, and more on KaziPro. Post your job in minutes "
                 "and get connected: {url}"
             ),
         },
@@ -695,8 +696,8 @@ def promo():
             "audience": "Recruiting local artisans",
             "path": "/fundis",
             "text_template": (
-                "Are you a VTC graduate or skilled fundi in Ol Kalou? Join Ol Kalou "
-                "Fundi & Services to showcase your trade and reach nearby customers. "
+                "Are you a VTC graduate or skilled fundi in Ol Kalou? Join KaziPro "
+                "to showcase your trade and reach nearby customers. "
                 "Graduates from Ol Kalou VTC, Rurii VTC, Kaimbaga VTC, and beyond are "
                 "welcome. New fundis can get 2 free trial credits after verification. "
                 "Create your profile: {url}"
@@ -707,7 +708,7 @@ def promo():
             "audience": "Short-form social post",
             "path": "/",
             "text_template": (
-                "Ol Kalou, your next trusted fundi is a few taps away! Find local "
+                "KaziPro: Ol Kalou, your next trusted fundi is a few taps away! Find local "
                 "plumbers, electricians, welders, mechanics and more. Book in minutes: "
                 "{url} #OlKalou #Nyandarua #VTCKenya #SupportLocalFundis"
             ),
@@ -726,10 +727,12 @@ def promo():
         "promo.html",
         promo_captions=captions,
         promo_domain=promo_domain,
+        promo_url=site_url,
         promo_video_config={
             "durations": [15, 30, 45],
             "defaultDuration": 15,
             "domain": promo_domain,
+            "url": site_url,
             "trades": [
                 "Plumbing",
                 "Solar & Electrical",
@@ -949,8 +952,8 @@ def fundis():
             f"Habari! Need a trusted & VTC-trained {trades} fundi in Ol Kalou "
             "(Town, Rurii, Passenga, Gichungo & Captain)? "
             f"I am {fundi.fundi_name or 'your local fundi'} ({credentials}). "
-            "Quality work, fair rates, and fast response. Book me directly on Ol Kalou "
-            f"Fundi & Services here: {profile_url}"
+            "Quality work, fair rates, and fast response. Book me directly on KaziPro "
+            f"here: {profile_url}"
         )
         referral_url = (
             f"{request.host_url.rstrip('/')}"
@@ -958,7 +961,7 @@ def fundis():
         )
         referral_message = (
             f"Habari! I am {fundi.fundi_name or 'a local fundi'}, a VTC-trained "
-            f"{trades} fundi in Ol Kalou. Join our local network and enter my referral "
+            f"{trades} fundi in Ol Kalou. Join the KaziPro local network and enter my referral "
             f"code {fundi.referral_code} when you register. I receive one free lead "
             f"credit after your profile is verified. Sign up here: {referral_url}"
         )

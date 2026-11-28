@@ -3,43 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
+  <meta name="description" content="Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#065f46">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Ol Kalou Fundi">
+  <meta name="apple-mobile-web-app-title" content="KaziPro">
   <link rel="manifest" href="{{ url_for('web_manifest') }}">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/app-icon.svg') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
-  <link rel="canonical" href="{{ request.url_root.rstrip('/') }}{{ request.path }}">
+  <link rel="canonical" href="{{ config['PUBLIC_SITE_URL'].rstrip('/') }}{{ request.path }}">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_KE">
-  <meta property="og:site_name" content="Ol Kalou Fundi &amp; Services">
-  <meta property="og:title" content="Ol Kalou Fundi &amp; Services — Trusted VTC Artisans Near You">
-  <meta property="og:description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
+  <meta property="og:site_name" content="KaziPro">
+  <meta property="og:title" content="KaziPro — Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua">
+  <meta property="og:description" content="Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.">
   <meta property="og:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta property="og:image:secure_url" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta property="og:image:type" content="image/webp">
   <meta property="og:image:alt" content="Tradespeople working at a construction site">
   <meta property="og:image:width" content="900">
   <meta property="og:image:height" content="700">
-  <meta property="og:url" content="{{ request.url_root.rstrip('/') }}{{ request.path }}">
+  <meta property="og:url" content="{{ config['PUBLIC_SITE_URL'].rstrip('/') }}{{ request.path }}">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Ol Kalou Fundi &amp; Services — Trusted VTC Artisans Near You">
-  <meta name="twitter:description" content="Need a plumber, electrician, welder, mechanic, or tailor in Ol Kalou? Connect with verified local VTC fundis in minutes. Free demo live now!">
+  <meta name="twitter:title" content="KaziPro — Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua">
+  <meta name="twitter:description" content="Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua. Find and connect with verified local artisans on KaziPro.">
   <meta name="twitter:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta name="twitter:image:alt" content="Tradespeople working at a construction site">
-  <title>{% block title %}Ol Kalou Fundi &amp; Services{% endblock %}</title>
+  <title>{% block title %}KaziPro — Ol Kalou &amp; Nyandarua{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="min-h-screen bg-stone-50 text-slate-900 antialiased">
   <header class="site-header">
     <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-      <a class="brand" href="{{ url_for('home') }}" aria-label="Ol Kalou Fundi home">
-        <span class="brand-mark">OK</span>
-        <span><strong>Ol Kalou</strong><small>Fundi &amp; Services</small></span>
+      <a class="brand" href="{{ url_for('home') }}" aria-label="KaziPro home">
+        <span class="brand-mark">KP</span>
+        <span><strong>KaziPro</strong><small>Ol Kalou &amp; Nyandarua</small></span>
       </a>
       <div class="site-nav-links flex items-center gap-2 text-sm font-semibold sm:gap-4">
         <a class="nav-link" href="{{ url_for('directory') }}">Browse Fundis</a>
@@ -64,7 +64,7 @@
   </main>
   <footer class="site-footer">
     <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
-      <span>Local skills. Trusted connections. Right here in Ol Kalou.</span>
+      <span>Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua.</span>
       <div class="flex flex-wrap gap-4">
         <a href="{{ url_for('home') }}">Browse local services</a>
         <a href="{{ url_for('directory') }}">Browse Fundis</a>

@@ -44,6 +44,7 @@
       JSON.stringify(promoConfig.durations) !== JSON.stringify([15, 30, 45]) ||
       !promoConfig.durations.includes(Number(durationSelect.value)) ||
       !promoConfig.domain ||
+      !promoConfig.url ||
       promoConfig.trades?.length !== 11 ||
       promoConfig.areas?.length !== 5
     ) {
@@ -132,11 +133,11 @@
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.font = `800 ${32 * scale}px Arial, sans-serif`;
-    context.fillText("OK", width / 2, y + 1 * scale);
+    context.fillText("KP", width / 2, y + 1 * scale);
     context.restore();
     drawText(
       context,
-      "OL KALOU · NYANDARUA",
+      "KAZIPRO · OL KALOU & NYANDARUA",
       width / 2,
       y + 94 * scale,
       `700 ${20 * scale}px Arial, sans-serif`,
@@ -326,7 +327,7 @@
     drawText(context, "Your trusted fundi is", width / 2, cardY + 470, "700 45px Arial, sans-serif", "#e6f1e8", { alpha: reveal, maxWidth: 850 });
     drawText(context, "just a few taps away.", width / 2, cardY + 540, "800 58px Arial, sans-serif", palette.white, { alpha: reveal, maxWidth: 870 });
 
-    const url = promoConfig.domain;
+    const url = promoConfig.url;
     const urlSize = fitFont(context, url, 820, 56, 32);
     drawText(context, url, width / 2, cardY + 740, `800 ${urlSize}px Arial, sans-serif`, palette.gold, { alpha: reveal, maxWidth: 850 });
 
@@ -449,7 +450,7 @@
 
       drawFrame(context, 0, duration);
       recorder.start(250);
-      status.textContent = "Rendering your vertical Ol Kalou promo...";
+      status.textContent = "Rendering your vertical KaziPro promo...";
       const startedAt = performance.now();
       await renderForDuration(context, startedAt, duration);
       if (recorder.state !== "inactive") recorder.stop();
@@ -466,7 +467,7 @@
       placeholder.hidden = true;
       const extension = blobType.includes("mp4") ? "mp4" : "webm";
       download.href = videoUrl;
-      download.download = `ol-kalou-fundi-promo-${duration}s.${extension}`;
+      download.download = `kazipro-promo-${duration}s.${extension}`;
       download.hidden = false;
       updateProgress(100);
       progressLabel.textContent = "Rendering video... 100%";

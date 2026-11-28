@@ -444,8 +444,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(manifest_response.status_code, 200)
         self.assertEqual(manifest_response.mimetype, "application/manifest+json")
         manifest = manifest_response.get_json()
-        self.assertEqual(manifest["name"], "Ol Kalou Fundi & Services")
-        self.assertEqual(manifest["short_name"], "Ol Kalou Fundi")
+        self.assertEqual(manifest["name"], "KaziPro — Ol Kalou & Nyandarua")
+        self.assertEqual(manifest["short_name"], "KaziPro")
         self.assertEqual(manifest["start_url"], "/?source=pwa")
         self.assertEqual(
             {icon["sizes"] for icon in manifest["icons"]}, {"192x192", "512x512"}
@@ -597,6 +597,16 @@ class PaybillWorkflowTests(unittest.TestCase):
     def test_promo_page_renders_selectable_canvas_video_generator(self):
         response = app.test_client().get("/promo")
         self.assertEqual(response.status_code, 200)
+        self.assertIn(b"KaziPro", response.data)
+        self.assertIn(b"https://kazipro.elysee.co.ke", response.data)
+        self.assertIn(
+            b'<link rel="canonical" href="https://kazipro.elysee.co.ke/promo">',
+            response.data,
+        )
+        self.assertIn(
+            b'content="KaziPro \xe2\x80\x94 Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua"',
+            response.data,
+        )
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
         self.assertIn(b"30 Seconds \xe2\x80\x94 Full Walkthrough", response.data)
         self.assertIn(b"45 Seconds \xe2\x80\x94 Complete Dashboard Demo", response.data)
@@ -611,7 +621,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         config = json.loads(config_match.group(1))
         self.assertEqual(config["durations"], [15, 30, 45])
         self.assertEqual(config["defaultDuration"], 15)
-        self.assertEqual(config["domain"], "olkalou-fundis.elysee.co.ke")
+        self.assertEqual(config["domain"], "kazipro.elysee.co.ke")
+        self.assertEqual(config["url"], "https://kazipro.elysee.co.ke")
         self.assertEqual(
             config["trades"],
             [

@@ -368,7 +368,7 @@
   if (promoCanvas && flyerContext) {
     const drawFlyer = () => {
       const context = flyerContext;
-      const domain = promoCanvas.dataset.domain || "olkalou-fundis.elysee.co.ke";
+      const domain = promoCanvas.dataset.domain || "https://kazipro.elysee.co.ke";
       context.fillStyle = "#f8f6ef";
       context.fillRect(0, 0, 1080, 1080);
       context.fillStyle = "#0d6b4c";
@@ -383,16 +383,16 @@
       context.fillStyle = "#12422f";
       context.font = "800 34px Arial, sans-serif";
       context.textAlign = "center";
-      context.fillText("OK", 540, 128);
+      context.fillText("KP", 540, 128);
 
       context.fillStyle = "#ffffff";
       context.font = "800 72px Arial, sans-serif";
-      context.fillText("Ol Kalou", 540, 232);
-      context.font = "800 31px Arial, sans-serif";
-      context.fillText("FUNDI & SERVICES", 540, 284);
+      context.fillText("KaziPro", 540, 232);
+      context.font = "800 27px Arial, sans-serif";
+      context.fillText("OL KALOU & NYANDARUA", 540, 284);
       context.fillStyle = "#f5d68e";
-      context.font = "700 27px Arial, sans-serif";
-      context.fillText("TRUSTED VTC ARTISANS NEAR YOU", 540, 342);
+      context.font = "700 25px Arial, sans-serif";
+      context.fillText("TRUSTED VTC FUNDIS & SERVICES", 540, 342);
 
       context.fillStyle = "#203d30";
       context.font = "800 37px Arial, sans-serif";
@@ -434,7 +434,7 @@
         const downloadUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = downloadUrl;
-        link.download = "ol-kalou-fundi-promo.png";
+        link.download = "kazipro-promo.png";
         document.body.append(link);
         link.click();
         link.remove();

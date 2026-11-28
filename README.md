@@ -1,6 +1,8 @@
-# Ol Kalou Fundi & Services
+# KaziPro
 
-A mobile-first service marketplace connecting customers with VTC-trained fundis and local providers in Ol Kalou. Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
+**Trusted VTC Fundis & Services in Ol Kalou & Nyandarua**
+
+A mobile-first service marketplace connecting customers with VTC-trained fundis and local providers in Ol Kalou. The public site is [https://kazipro.elysee.co.ke](https://kazipro.elysee.co.ke). Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
 
 ## Local setup
 
@@ -59,7 +61,7 @@ The admin dashboard includes provider verification and lead management, summary 
 
 ## Social promotion
 
-The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 VTC trades, private fundi lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://olkalou-fundis.elysee.co.ke`.
+The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 VTC trades, private fundi lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://kazipro.elysee.co.ke`.
 
 ## PWA and marketing analytics
 
