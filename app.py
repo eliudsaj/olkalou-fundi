@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import secrets
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -24,6 +25,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     send_from_directory,
     session,
     url_for,
@@ -1020,6 +1022,110 @@ def promo():
         },
         sponsor_ads=active_sponsor_ads("promo_footer"),
     )
+
+
+PROMO_VOICEOVER_SCRIPTS = {
+    15: (
+        "Need a trusted fundi in Ol Kalou? Connect with verified VTC plumbers, "
+        "electricians, welders, and mechanics in minutes on KaziPro. Visit "
+        "kazipro.elysee.co.ke today!"
+    ),
+    30: (
+        "Looking for a reliable fundi in Ol Kalou or Nyandarua? KaziPro connects "
+        "you directly with verified VTC-trained artisans across eleven trades—from "
+        "plumbing and solar to welding and auto repair. Choose your ward, submit "
+        "your job privately, and get connected fast. Fundis can also register and "
+        "unlock leads via M-Pesa Paybill 522522. Visit kazipro.elysee.co.ke today!"
+    ),
+    45: (
+        "Welcome to KaziPro—Ol Kalou and Nyandarua's trusted local service "
+        "marketplace. Whether you need a plumber in Ol Kalou Town, a solar "
+        "technician in Rurii, or a welder in Passenga, simply pick your trade, "
+        "select your ward, and submit your request with your phone number kept "
+        "private. Verified VTC fundis review incoming jobs on the Fundi Portal "
+        "and unlock customer contacts easily via M-Pesa Paybill 522522, Account "
+        "7971204. Install the KaziPro web app or book your fundi now at "
+        "kazipro.elysee.co.ke!"
+    ),
+}
+
+
+def generate_promo_voiceover(destination, duration):
+    script = PROMO_VOICEOVER_SCRIPTS[duration]
+    word_count = len(re.findall(r"\b[\w'-]+\b", script))
+    target_words_per_minute = word_count * 60 / duration
+    rate_percent = max(-45, min(10, round((target_words_per_minute / 155 - 1) * 100)))
+    rate = f"{rate_percent:+d}%"
+
+    try:
+        import asyncio
+        import edge_tts
+
+        asyncio.run(
+            edge_tts.Communicate(
+                script,
+                voice="en-KE-AsiliaNeural",
+                rate=rate,
+            ).save(destination)
+        )
+        if os.path.getsize(destination) > 0:
+            return "edge-tts"
+    except Exception:
+        logger.warning("Kenyan Edge TTS voiceover failed; trying gTTS.", exc_info=True)
+
+    try:
+        if os.path.exists(destination):
+            os.remove(destination)
+        from gtts import gTTS
+
+        gTTS(text=script, lang="en", tld="co.ke", slow=True).save(destination)
+        if os.path.getsize(destination) > 0:
+            return "gtts"
+    except Exception:
+        logger.exception("Promo voiceover fallback failed.")
+
+    if os.path.exists(destination):
+        os.remove(destination)
+    return None
+
+
+@app.get("/api/promo-voiceover")
+def promo_voiceover():
+    duration_value = request.args.get("duration", "")
+    try:
+        duration = int(duration_value)
+    except ValueError:
+        return jsonify(error="Choose a voiceover duration of 15, 30, or 45 seconds."), 400
+    if duration not in PROMO_VOICEOVER_SCRIPTS:
+        return jsonify(error="Choose a voiceover duration of 15, 30, or 45 seconds."), 400
+
+    cache_path = os.path.join(
+        tempfile.gettempdir(), f"kazipro-promo-voiceover-v1-{duration}.mp3"
+    )
+    if not os.path.isfile(cache_path) or os.path.getsize(cache_path) == 0:
+        temporary_path = f"{cache_path}.{uuid.uuid4().hex}.tmp"
+        try:
+            engine = generate_promo_voiceover(temporary_path, duration)
+            if not engine:
+                return jsonify(
+                    error="Voiceover is unavailable right now. You can continue with music or silence."
+                ), 503
+            os.replace(temporary_path, cache_path)
+        except OSError:
+            logger.exception("Could not cache promo voiceover.")
+            return jsonify(error="Voiceover could not be cached. Please try again."), 500
+        finally:
+            if os.path.exists(temporary_path):
+                os.remove(temporary_path)
+
+    response = send_file(
+        cache_path,
+        mimetype="audio/mpeg",
+        conditional=True,
+        max_age=86400,
+        download_name=f"kazipro-voiceover-{duration}s.mp3",
+    )
+    return response
 
 
 @app.post("/book")

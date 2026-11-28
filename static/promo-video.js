@@ -1,6 +1,7 @@
 (() => {
   const button = document.getElementById("generate-promo-video");
   const durationSelect = document.getElementById("promo-video-duration");
+  const audioSelect = document.getElementById("promo-video-audio");
   const canvas = document.getElementById("promo-video-canvas");
   const status = document.getElementById("promo-video-status");
   const progressWrap = document.getElementById("promo-video-progress-wrap");
@@ -12,7 +13,7 @@
   const placeholderDuration = document.getElementById("promo-video-placeholder-duration");
   const download = document.getElementById("download-promo-video");
   const configElement = document.getElementById("promo-video-config");
-  if (!button || !durationSelect || !canvas || !status || !progressWrap || !progressTrack || !progressBar || !progressLabel || !preview || !placeholder || !placeholderDuration || !download || !configElement) return;
+  if (!button || !durationSelect || !audioSelect || !canvas || !status || !progressWrap || !progressTrack || !progressBar || !progressLabel || !preview || !placeholder || !placeholderDuration || !download || !configElement) return;
 
   const width = 1080;
   const height = 1920;
@@ -400,6 +401,105 @@
     return candidates.find((mimeType) => MediaRecorder.isTypeSupported(mimeType)) || "";
   }
 
+  async function prepareAudio(duration, mode) {
+    if (mode === "mute") {
+      return { context: null, destination: null, notice: "", startDelay: 0, start() {} };
+    }
+
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      return {
+        context: null,
+        destination: null,
+        notice: "This browser cannot mix audio; the video will be silent.",
+        startDelay: 0,
+        start() {},
+      };
+    }
+
+    const context = new AudioContextClass();
+    await context.resume();
+    const destination = context.createMediaStreamDestination();
+    let voiceBuffer = null;
+    let notice = "";
+
+    try {
+      const response = await fetch(`/api/promo-voiceover?duration=${duration}`, {
+        cache: "force-cache",
+      });
+      if (!response.ok) throw new Error("The voiceover service is unavailable.");
+      voiceBuffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (!voiceBuffer.duration) throw new Error("The voiceover audio is empty.");
+    } catch (error) {
+      notice = mode === "voice-music"
+        ? "Voiceover unavailable; rendering with soft music only."
+        : "Voiceover unavailable; rendering with silence.";
+      console.warn("Promo voiceover unavailable:", error);
+    }
+
+    const startAt = context.currentTime + 0.08;
+    const sources = [];
+    if (voiceBuffer) {
+      const voice = context.createBufferSource();
+      const voiceGain = context.createGain();
+      voice.buffer = voiceBuffer;
+      voice.playbackRate.setValueAtTime(voiceBuffer.duration / duration, startAt);
+      voiceGain.gain.setValueAtTime(0.88, startAt);
+      voice.connect(voiceGain).connect(destination);
+      sources.push({ source: voice, startAt });
+    } else if (mode === "voice") {
+      const silence = context.createBufferSource();
+      silence.buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+      silence.loop = true;
+      silence.connect(destination);
+      sources.push({ source: silence, startAt });
+    }
+
+    if (mode === "voice-music") {
+      const bedGain = context.createGain();
+      bedGain.gain.setValueAtTime(0, startAt);
+      bedGain.gain.linearRampToValueAtTime(0.08, startAt + 1.2);
+      bedGain.gain.setValueAtTime(0.08, startAt + duration - 1);
+      bedGain.gain.linearRampToValueAtTime(0, startAt + duration);
+      bedGain.connect(destination);
+
+      const chords = [
+        [130.81, 164.81, 196.0],
+        [110.0, 164.81, 220.0],
+        [123.47, 155.56, 185.0],
+      ];
+      for (let note = 0; note < 3; note += 1) {
+        const oscillator = context.createOscillator();
+        const noteGain = context.createGain();
+        oscillator.type = "sine";
+        noteGain.gain.value = 0.24;
+        oscillator.frequency.setValueAtTime(chords[0][note], startAt);
+        for (let chordIndex = 1, elapsed = 4; elapsed < duration; chordIndex += 1, elapsed += 4) {
+          oscillator.frequency.setTargetAtTime(
+            chords[chordIndex % chords.length][note],
+            startAt + elapsed,
+            0.65,
+          );
+        }
+        oscillator.connect(noteGain).connect(bedGain);
+        sources.push({ source: oscillator, startAt, stopAt: startAt + duration });
+      }
+    }
+
+    return {
+      context,
+      destination,
+      notice,
+      startDelay: 0.08,
+      start() {
+        sources.forEach(({ source, startAt, stopAt }) => {
+          source.start(startAt);
+          if (stopAt) source.stop(stopAt);
+        });
+      },
+    };
+  }
+
   async function generateVideo() {
     if (!window.MediaRecorder || typeof canvas.captureStream !== "function") {
       status.textContent = "Video recording is not supported in this browser. Try a current version of Chrome, Edge, or Safari.";
@@ -414,6 +514,7 @@
 
     button.disabled = true;
     durationSelect.disabled = true;
+    audioSelect.disabled = true;
     download.hidden = true;
     status.textContent = `Preparing the ${duration}-second animation...`;
     updateProgress(0);
@@ -428,12 +529,19 @@
     }
 
     let stream;
+    let canvasStream;
+    let audioSetup;
     let recorder;
     const chunks = [];
     try {
       const context = canvas.getContext("2d", { alpha: false });
       if (!context) throw new Error("This browser could not create the video canvas.");
-      stream = canvas.captureStream(30);
+      audioSetup = await prepareAudio(duration, audioSelect.value);
+      canvasStream = canvas.captureStream(30);
+      stream = new MediaStream([
+        ...canvasStream.getVideoTracks(),
+        ...(audioSetup.destination?.stream.getAudioTracks() || []),
+      ]);
       const mimeType = supportedMimeType();
       const options = mimeType ? { mimeType, videoBitsPerSecond: 4_000_000 } : undefined;
       recorder = new MediaRecorder(stream, options);
@@ -450,8 +558,9 @@
 
       drawFrame(context, 0, duration);
       recorder.start(250);
+      audioSetup.start();
       status.textContent = "Rendering your vertical KaziPro promo...";
-      const startedAt = performance.now();
+      const startedAt = performance.now() + audioSetup.startDelay * 1000;
       await renderForDuration(context, startedAt, duration);
       if (recorder.state !== "inactive") recorder.stop();
       await stopped;
@@ -471,15 +580,23 @@
       download.hidden = false;
       updateProgress(100);
       progressLabel.textContent = "Rendering video... 100%";
-      status.textContent = `Your ${duration}-second ${extension.toUpperCase()} video is ready to preview and download.`;
+      status.textContent = [
+        `Your ${duration}-second ${extension.toUpperCase()} video is ready to preview and download.`,
+        audioSetup.notice,
+      ].filter(Boolean).join(" ");
     } catch (error) {
       if (recorder && recorder.state !== "inactive") recorder.stop();
       status.textContent = error.message || "Video generation failed. Please try again.";
       console.error("Promo video generation failed:", error);
     } finally {
       stream?.getTracks().forEach((track) => track.stop());
+      canvasStream?.getTracks().forEach((track) => track.stop());
+      if (audioSetup?.context && audioSetup.context.state !== "closed") {
+        await audioSetup.context.close();
+      }
       button.disabled = false;
       durationSelect.disabled = false;
+      audioSelect.disabled = false;
     }
   }
 

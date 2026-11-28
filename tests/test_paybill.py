@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from html import unescape
 from pathlib import Path
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 _test_database = tempfile.TemporaryDirectory(prefix="olkalou-paybill-tests-")
@@ -617,6 +618,10 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
         self.assertIn(b"30 Seconds \xe2\x80\x94 Full Walkthrough", response.data)
         self.assertIn(b"45 Seconds \xe2\x80\x94 Complete Dashboard Demo", response.data)
+        self.assertIn(b'id="promo-video-audio"', response.data)
+        self.assertIn(b"Kenyan Voiceover + Soft Music", response.data)
+        self.assertIn(b"Voiceover Only", response.data)
+        self.assertIn(b"Mute", response.data)
         self.assertIn(b'<video id="promo-video-preview"', response.data)
         self.assertIn(b'<script src="/static/promo-video.js"></script>', response.data)
         config_match = re.search(
@@ -650,6 +655,32 @@ class PaybillWorkflowTests(unittest.TestCase):
             config["areas"],
             ["Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain"],
         )
+
+    def test_promo_voiceover_endpoint_validates_duration_and_caches_mp3(self):
+        client = app.test_client()
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with patch("app.tempfile.gettempdir", return_value=cache_dir):
+                with patch("app.generate_promo_voiceover") as generate_voiceover:
+                    def write_test_mp3(destination, duration):
+                        Path(destination).write_bytes(b"ID3-test-audio")
+                        return "edge-tts"
+
+                    generate_voiceover.side_effect = write_test_mp3
+                    invalid = client.get("/api/promo-voiceover?duration=20")
+                    self.assertEqual(invalid.status_code, 400)
+                    self.assertEqual(generate_voiceover.call_count, 0)
+
+                    with client.get("/api/promo-voiceover?duration=15") as first:
+                        self.assertEqual(first.status_code, 200)
+                        self.assertEqual(first.mimetype, "audio/mpeg")
+                        self.assertTrue(first.data.startswith(b"ID3"))
+                        self.assertIn("max-age=86400", first.headers["Cache-Control"])
+                        first_data = first.data
+
+                    with client.get("/api/promo-voiceover?duration=15") as second:
+                        self.assertEqual(second.status_code, 200)
+                        self.assertEqual(second.data, first_data)
+                    generate_voiceover.assert_called_once()
 
     def test_sponsor_placements_click_tracking_and_privacy_policy(self):
         placements = ("directory_top", "track_middle", "promo_footer")
