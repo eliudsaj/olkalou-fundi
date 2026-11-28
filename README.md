@@ -73,6 +73,8 @@ The app serves an installable web manifest at `/manifest.json`, a root-scoped se
 
 Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
+Authentication and public submission endpoints are rate-limited per client IP. The default `RATELIMIT_STORAGE_URI=memory://` is suitable for a single app process; use a shared Redis URI when running multiple workers or instances so counters are shared across them.
+
 ## Local sponsors and advertising
 
 Admin users with management actions enabled can add, pause, or remove local sponsor banners and review each banner’s tracked clicks from the **Ads & Local Sponsors** dashboard section. Banners can appear on the home page, fundi directory, job tracker, and promo page. New deployments create the `sponsor_ad` table automatically without changing existing records. Sponsor destination links must use HTTPS.

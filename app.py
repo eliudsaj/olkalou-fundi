@@ -28,6 +28,8 @@ from flask import (
     session,
     url_for,
 )
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 from sqlalchemy import event, func, inspect, update
@@ -159,6 +161,10 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = app.config["BASE_URL"].startswith("https://")
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
+app.config["RATELIMIT_STORAGE_URI"] = os.getenv(
+    "RATELIMIT_STORAGE_URI", "memory://"
+)
+app.config["RATELIMIT_HEADERS_ENABLED"] = True
 
 if not app.config["DEV_MODE"]:
     if len(app.config["SECRET_KEY"]) < 32 or app.config["SECRET_KEY"].startswith(
@@ -172,6 +178,19 @@ if not app.config["DEV_MODE"]:
 
 db = SQLAlchemy(app)
 csrf = CSRFProtect(app)
+limiter = Limiter(
+    key_func=get_remote_address,
+    app=app,
+    storage_uri=app.config["RATELIMIT_STORAGE_URI"],
+)
+
+
+@app.after_request
+def set_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 CATEGORY_CATALOG = [
     {
@@ -1004,6 +1023,7 @@ def promo():
 
 
 @app.post("/book")
+@limiter.limit("10 per hour")
 def book():
     category = request.form.get("category", "").strip()
     sub_service = request.form.get("sub_service", "").strip()
@@ -1045,6 +1065,7 @@ def book():
 
 
 @app.post("/marketing-lead")
+@limiter.limit("10 per hour")
 def capture_marketing_lead():
     name = request.form.get("name", "").strip()
     phone = request.form.get("phone", "").strip()
@@ -1116,6 +1137,11 @@ def track():
 
 
 @app.route("/fundis", methods=["GET", "POST"])
+@limiter.limit(
+    "10 per minute",
+    methods=["POST"],
+    exempt_when=lambda: request.form.get("action") != "login",
+)
 def fundis():
     if request.method == "POST":
         action = request.form.get("action")
@@ -1639,6 +1665,7 @@ def payment_webhook():
 
 
 @app.route("/admin", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
 def admin():
     if request.method == "POST":
         if request.form.get("action") == "logout":

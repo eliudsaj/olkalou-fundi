@@ -32,6 +32,7 @@ from app import (
     VisitLog,
     app,
     db,
+    limiter,
     normalize_database_url,
     seed_database,
 )
@@ -256,6 +257,8 @@ class PaybillWorkflowTests(unittest.TestCase):
             )
 
     def setUp(self):
+        limiter.enabled = False
+        limiter.reset()
         with app.app_context():
             db.drop_all()
             db.create_all()
@@ -804,6 +807,105 @@ class PaybillWorkflowTests(unittest.TestCase):
             self.assertIn(b'data-ad-placement="track_middle"', custom_script_page.data)
         finally:
             app.config.update(original)
+
+    def test_security_headers_and_auth_submission_rate_limits(self):
+        limiter.enabled = True
+        limiter.reset()
+        try:
+            admin_client = app.test_client()
+            admin_client.environ_base["REMOTE_ADDR"] = "192.0.2.101"
+            token, _ = self.csrf_token(admin_client, "/admin")
+            for attempt in range(5):
+                response = admin_client.post(
+                    "/admin",
+                    data={"csrf_token": token, "password": f"incorrect-{attempt}"},
+                )
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(
+                    response.headers["X-Content-Type-Options"], "nosniff"
+                )
+                self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+                self.assertEqual(
+                    response.headers["Referrer-Policy"],
+                    "strict-origin-when-cross-origin",
+                )
+            self.assertEqual(
+                admin_client.post(
+                    "/admin",
+                    data={"csrf_token": token, "password": "another-wrong-password"},
+                ).status_code,
+                429,
+            )
+
+            fundi_client = app.test_client()
+            fundi_client.environ_base["REMOTE_ADDR"] = "192.0.2.102"
+            token, _ = self.csrf_token(fundi_client, "/fundis")
+            for _ in range(10):
+                self.assertEqual(
+                    fundi_client.post(
+                        "/fundis",
+                        data={
+                            "csrf_token": token,
+                            "action": "login",
+                            "phone": "0700000000",
+                            "pin": "9999",
+                        },
+                    ).status_code,
+                    302,
+                )
+            self.assertEqual(
+                fundi_client.post(
+                    "/fundis",
+                    data={
+                        "csrf_token": token,
+                        "action": "login",
+                        "phone": "0700000000",
+                        "pin": "9999",
+                    },
+                ).status_code,
+                429,
+            )
+
+            booking_client = app.test_client()
+            booking_client.environ_base["REMOTE_ADDR"] = "192.0.2.103"
+            token, _ = self.csrf_token(booking_client, "/")
+            booking_data = {
+                "csrf_token": token,
+                "category": "Plumbing & Pipe Fitting",
+                "sub_service": "Pipe Repairs & Leaks",
+                "area": "Rurii",
+                "urgency": "Today",
+                "description": "A pipe is leaking and needs a local repair.",
+                "name": "Wanjiku Njeri",
+                "phone": "0712345678",
+            }
+            for _ in range(10):
+                self.assertEqual(booking_client.post("/book", data=booking_data).status_code, 302)
+            self.assertEqual(booking_client.post("/book", data=booking_data).status_code, 429)
+
+            callback_client = app.test_client()
+            callback_client.environ_base["REMOTE_ADDR"] = "192.0.2.104"
+            token, _ = self.csrf_token(callback_client, "/")
+            callback_data = {
+                "csrf_token": token,
+                "name": "Wanjiku Njeri",
+                "phone": "0712345678",
+                "interest": "Need a Fundi",
+                "ward": "Rurii",
+                "utm_source": "direct",
+            }
+            for _ in range(10):
+                self.assertEqual(
+                    callback_client.post("/marketing-lead", data=callback_data).status_code,
+                    302,
+                )
+            self.assertEqual(
+                callback_client.post("/marketing-lead", data=callback_data).status_code,
+                429,
+            )
+        finally:
+            limiter.enabled = False
+            limiter.reset()
 
     def test_local_seo_routes_sitemap_and_trade_landing_pages(self):
         client = app.test_client()
