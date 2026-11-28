@@ -32,6 +32,9 @@
   <meta name="twitter:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta name="twitter:image:alt" content="Tradespeople working at a construction site">
   <script type="application/ld+json">{{ seo_meta.structured_data|tojson }}</script>
+  {% if request.endpoint == "home" %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  {% endif %}
   {% if adsense_client_id %}
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client_id }}" crossorigin="anonymous"></script>
   {% endif %}
@@ -61,6 +64,7 @@
       {% if messages %}
         <div class="mx-auto max-w-6xl px-4 pt-4 sm:px-6" aria-live="polite">
           {% for category, message in messages %}
+            {% if category not in ["callback_success", "callback_error"] %}
             {% if message is mapping and message.get("whatsapp_url") %}
             <div class="flash flash-with-action {{ category }}"
               {% if message.notification_title and message.notification_body %}
@@ -72,6 +76,7 @@
             </div>
             {% else %}
             <div class="flash {{ category }}">{{ message }}</div>
+            {% endif %}
             {% endif %}
           {% endfor %}
         </div>
@@ -128,6 +133,9 @@
       <span class="support-chat-label">Chat with KaziPro Support</span>
     </button>
   </aside>
+  {% if request.endpoint == "home" %}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  {% endif %}
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

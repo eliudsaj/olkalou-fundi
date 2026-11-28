@@ -90,6 +90,14 @@
           <span class="field-hint">GPS address data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.</span>
           <span id="booking-location-status" class="field-hint location-status" aria-live="polite"></span>
         </label>
+        <section class="service-map-field" aria-labelledby="service-map-title">
+          <div class="service-map-heading">
+            <h3 id="service-map-title">Choose your service area on the map</h3>
+            <p>Tap a ward marker or place the pin where you need help. Map pins are approximate.</p>
+          </div>
+          <div id="kazipro-map" role="application" aria-label="Interactive map of KaziPro service areas in Ol Kalou and Nyandarua"></div>
+          <p id="booking-map-status" class="field-hint" aria-live="polite">Map selections fill the County / town / ward field above.</p>
+        </section>
         <label class="field-label">When do you need help?
           <select name="urgency" required>
             <option value="">Choose timing</option>
@@ -120,14 +128,35 @@
   {% set placement_key = "home_middle" %}
   {% include "_sponsor_placements.html" %}
 </section>
-<section id="callback" class="callback-section mx-auto max-w-6xl px-4 pb-10 sm:px-6">
+<section id="callback-section" class="callback-section mx-auto max-w-6xl px-4 pb-10 sm:px-6">
   <div class="callback-card">
+    {% with callback_messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in callback_messages if category in ["callback_success", "callback_error"] %}
+      <div id="callback-confirmation" class="callback-confirmation-card {{ 'success' if category == 'callback_success' else 'error' }}" role="{{ 'status' if category == 'callback_success' else 'alert' }}"
+        {% if message is mapping and message.notification_title and message.notification_body %}
+        data-local-notification-title="{{ message.notification_title }}"
+        data-local-notification-body="{{ message.notification_body }}"
+        {% endif %}>
+        {% if message is mapping %}
+        <div>
+          <strong>{{ message.text }}</strong>
+          <p>We’ve received your details and will follow up soon.</p>
+        </div>
+        {% if message.whatsapp_url %}
+        <a class="button button-whatsapp" href="{{ message.whatsapp_url }}" target="_blank" rel="noopener noreferrer">{{ message.button_label }}</a>
+        {% endif %}
+        {% else %}
+        <strong>{{ message }}</strong>
+        {% endif %}
+      </div>
+      {% endfor %}
+    {% endwith %}
     <div class="callback-copy">
       <p class="section-kicker">A QUICK, NO-PRESSURE FOLLOW-UP</p>
       <h2>Not ready to book?</h2>
       <p class="muted mt-2">Drop your number for a quick call or WhatsApp about a service or price estimate.</p>
     </div>
-    <form method="post" action="{{ url_for('capture_marketing_lead') }}" class="callback-form">
+    <form id="callback-form" method="POST" action="{{ url_for('capture_marketing_lead') }}" class="callback-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="utm_source" value="{{ marketing_source }}">
       <label class="field-label">Your name

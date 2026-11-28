@@ -1617,11 +1617,17 @@ def capture_marketing_lead():
     ward = request.form.get("ward", "").strip()
     source = normalized_marketing_source(request.form.get("utm_source", ""))
     if not name or len(name) > 80 or not valid_kenyan_phone(phone):
-        flash("Enter your name and a valid 07/01 Kenyan phone number.", "error")
-        return redirect(url_for("home") + "#callback")
+        flash(
+            "Enter your name and a valid 07/01 Kenyan phone number.",
+            "callback_error",
+        )
+        return redirect(url_for("home") + "#callback-section")
     if interest not in MARKETING_INTERESTS or not valid_service_location(ward):
-        flash("Choose an interest and enter a valid county, town, or ward.", "error")
-        return redirect(url_for("home") + "#callback")
+        flash(
+            "Choose an interest and enter a valid county, town, or ward.",
+            "callback_error",
+        )
+        return redirect(url_for("home") + "#callback-section")
 
     marketing_lead = MarketingLead(
         name=name, phone=phone, interest=interest, ward=ward, utm_source=source
@@ -1635,15 +1641,27 @@ def capture_marketing_lead():
         f"Area: {marketing_lead.ward}\n"
         f"Source: {marketing_lead.utm_source}"
     )
-    flash_with_whatsapp(
-        "Thanks! We’ll call or WhatsApp you soon.",
+    whatsapp_url = build_whatsapp_url(
         app.config["ADMIN_WHATSAPP_PHONE"],
         admin_message,
-        f"Send Alert to Admin WhatsApp ({app.config['ADMIN_WHATSAPP_PHONE']})",
-        "KaziPro callback request submitted",
-        f"{marketing_lead.name} requested a callback about {marketing_lead.interest} in {marketing_lead.ward}.",
     )
-    return redirect(url_for("home") + "#callback")
+    flash(
+        {
+            "text": "Thanks! Your callback request was received. We’ll call or WhatsApp you soon.",
+            "whatsapp_url": whatsapp_url,
+            "button_label": (
+                "Send Alert to KaziPro WhatsApp "
+                f"({app.config['ADMIN_WHATSAPP_PHONE']})"
+            ),
+            "notification_title": "KaziPro callback request submitted",
+            "notification_body": (
+                f"{marketing_lead.name} requested a callback about "
+                f"{marketing_lead.interest} in {marketing_lead.ward}."
+            ),
+        },
+        "callback_success",
+    )
+    return redirect(url_for("home") + "#callback-section")
 
 
 @app.get("/confirmation/<reference>")

@@ -656,6 +656,14 @@ class PaybillWorkflowTests(unittest.TestCase):
 
         token, home_page = self.csrf_token(client, "/?utm_source=whatsapp")
         self.assertIn(b'name="utm_source" value="whatsapp"', home_page)
+        callback_form = re.search(
+            rb'<form id="callback-form" method="POST" action="([^"]+)"',
+            home_page,
+        )
+        self.assertIsNotNone(callback_form)
+        self.assertEqual(callback_form.group(1), b"/marketing-lead")
+        self.assertIn(b'name="csrf_token" value="' + token.encode() + b'"', home_page)
+        self.assertIn(b'<form method="post" action="/book"', home_page)
         callback_data = {
             "csrf_token": token,
             "name": "Wanjiku Njeri",
@@ -669,12 +677,27 @@ class PaybillWorkflowTests(unittest.TestCase):
             "/marketing-lead", data=invalid, follow_redirects=True
         )
         self.assertIn(b"valid 07/01 Kenyan phone number", invalid_response.data)
-        callback_response = client.post(
-            "/marketing-lead", data=callback_data, follow_redirects=True
+        callback_post = client.post(
+            "/marketing-lead", data=callback_data, follow_redirects=False
         )
+        self.assertEqual(callback_post.status_code, 302)
+        self.assertEqual(callback_post.headers["Location"], "/#callback-section")
+        callback_response = client.get(callback_post.headers["Location"])
         self.assertEqual(callback_response.status_code, 200)
         self.assertIn(
-            b"Send Alert to Admin WhatsApp (254711111222)", callback_response.data
+            b"Send Alert to KaziPro WhatsApp (254711111222)", callback_response.data
+        )
+        self.assertIn(
+            b'id="callback-confirmation" class="callback-confirmation-card success"',
+            callback_response.data,
+        )
+        self.assertIn(
+            b"Your callback request was received. We\xe2\x80\x99ll call or WhatsApp you soon.",
+            callback_response.data,
+        )
+        self.assertIn(
+            b'href="https://wa.me/254711111222?text=New+KaziPro+callback+request',
+            callback_response.data,
         )
         self.assertIn(
             b'data-local-notification-title="KaziPro callback request submitted"',
@@ -686,6 +709,17 @@ class PaybillWorkflowTests(unittest.TestCase):
             self.assertEqual(lead.phone, "0712345678")
             self.assertEqual(lead.utm_source, "whatsapp")
             self.assertEqual(lead.ward, "Kahawa Sukari, Kiambu")
+
+        with app.app_context():
+            self.assertEqual(
+                MarketingLead.query.filter_by(phone="0712345678").count(),
+                1,
+            )
+
+        script_response = client.get("/static/app.js")
+        script_text = script_response.get_data(as_text=True)
+        script_response.close()
+        self.assertNotIn('document.getElementById("callback-form")', script_text)
 
     def test_only_install_and_support_popups_are_active(self):
         client = app.test_client()
@@ -730,6 +764,38 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(".floating-install-launcher{position:fixed;z-index:9998;", style_text)
         self.assertIn(".support-chat-widget{position:fixed;z-index:9999;", style_text)
         self.assertIn(".modal-backdrop{position:fixed;inset:0;z-index:10000;", style_text)
+
+    def test_booking_map_is_homepage_only_and_linked_to_location_input(self):
+        client = app.test_client()
+        homepage = client.get("/")
+        self.assertEqual(homepage.status_code, 200)
+        self.assertIn(b'id="kazipro-map"', homepage.data)
+        self.assertIn(b"leaflet@1.9.4/dist/leaflet.css", homepage.data)
+        self.assertIn(b"leaflet@1.9.4/dist/leaflet.js", homepage.data)
+        self.assertLess(
+            homepage.data.index(b'id="booking-area"'),
+            homepage.data.index(b'id="kazipro-map"'),
+        )
+
+        for path in ("/directory", "/fundis", "/admin", "/promo"):
+            response = client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertNotIn(b"leaflet@1.9.4", response.data, path)
+            self.assertNotIn(b'id="kazipro-map"', response.data, path)
+
+        script_response = client.get("/static/app.js")
+        script_text = script_response.get_data(as_text=True)
+        script_response.close()
+        for ward in (
+            "Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain",
+            "Kaimbaga", "Mirangine", "Engineer", "Nyahururu",
+        ):
+            self.assertIn(f'["{ward}"', script_text)
+        self.assertIn("setView(mapCenter, 12)", script_text)
+        self.assertIn("bookingMap.flyTo([latitude, longitude]", script_text)
+        self.assertIn('bookingMap.on("click"', script_text)
+        self.assertIn('bookingPin.on("dragend"', script_text)
+        self.assertIn("reverseGeocodeCoordinates(latitude, longitude)", script_text)
 
     def test_admin_analytics_and_demo_masked_csv_export(self):
         with app.app_context():

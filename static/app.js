@@ -181,6 +181,158 @@
     button.disabled = false;
     button.textContent = originalText;
   };
+  const bookingAreaInput = document.getElementById("booking-area");
+  const bookingMapStatus = document.getElementById("booking-map-status");
+  let bookingMap = null;
+  let bookingPin = null;
+
+  function labelForCoordinates(result, latitude, longitude) {
+    const address = result.address || {};
+    const addressText = normalizePlace([
+      result.display_name,
+      address.neighbourhood,
+      address.suburb,
+      address.village,
+      address.hamlet,
+      address.town,
+      address.city,
+      address.county,
+      address.state_district,
+    ].filter(Boolean).join(" "));
+    const localArea = addressText.includes("ol kalou")
+      ? "Ol Kalou Town"
+      : localServiceAreas.find((area) => addressText.includes(normalizePlace(area)));
+    const place = [
+      address.village,
+      address.town,
+      address.city,
+      address.suburb,
+      address.hamlet,
+      address.neighbourhood,
+      address.county,
+      address.state_district,
+    ].find(Boolean);
+    const county = address.county || address.state;
+    const placeAndCounty = [place, county].filter((value, index, list) => (
+      value && list.findIndex((entry) => normalizePlace(entry) === normalizePlace(value)) === index
+    )).join(", ");
+    return {
+      value: localArea || placeAndCounty || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+      localArea,
+    };
+  }
+
+  async function reverseGeocodeCoordinates(latitude, longitude) {
+    const query = new URLSearchParams({
+      format: "jsonv2",
+      lat: String(latitude),
+      lon: String(longitude),
+      zoom: "16",
+      addressdetails: "1",
+    });
+    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`, {
+      headers: { "Accept-Language": "en" },
+    });
+    if (!response.ok) throw new Error("Reverse geocoding request failed.");
+    return labelForCoordinates(await response.json(), latitude, longitude);
+  }
+
+  function setBookingPin(latitude, longitude, label = "Selected location") {
+    if (!bookingMap || !window.L) return;
+    const position = [latitude, longitude];
+    if (!bookingPin) {
+      bookingPin = window.L.marker(position, { draggable: true, title: "Your job location" })
+        .addTo(bookingMap);
+      bookingPin.on("dragend", () => {
+        const point = bookingPin.getLatLng();
+        void resolveBookingPin(point.lat, point.lng);
+      });
+    } else {
+      bookingPin.setLatLng(position);
+    }
+    bookingPin.bindPopup(label);
+  }
+
+  async function resolveBookingPin(latitude, longitude) {
+    setBookingPin(latitude, longitude, "Looking up this location…");
+    if (bookingMapStatus) bookingMapStatus.textContent = "Looking up the selected location…";
+    if (!bookingAreaInput) return;
+    try {
+      const location = await reverseGeocodeCoordinates(latitude, longitude);
+      bookingAreaInput.value = location.value;
+      bookingAreaInput.dispatchEvent(new Event("input", { bubbles: true }));
+      bookingAreaInput.dispatchEvent(new Event("change", { bubbles: true }));
+      setBookingPin(
+        latitude,
+        longitude,
+        `${location.value}${location.localArea ? "" : " (approximate)"}`,
+      );
+      if (bookingMapStatus) {
+        bookingMapStatus.textContent = location.localArea
+          ? `Selected ${location.localArea}. You can edit the location above.`
+          : "Location added from OpenStreetMap. Please confirm or edit the town / ward above.";
+      }
+    } catch (error) {
+      console.error("Could not reverse-geocode selected map pin:", error);
+      const coordinates = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+      bookingAreaInput.value = coordinates;
+      bookingAreaInput.dispatchEvent(new Event("input", { bubbles: true }));
+      bookingAreaInput.dispatchEvent(new Event("change", { bubbles: true }));
+      setBookingPin(latitude, longitude, coordinates);
+      if (bookingMapStatus) {
+        bookingMapStatus.textContent = "Address lookup failed; coordinates added. Enter the nearest town or ward if known.";
+      }
+    }
+  }
+
+  const mapElement = document.getElementById("kazipro-map");
+  if (mapElement) {
+    if (window.L) {
+      const mapCenter = [-0.2714, 36.3788];
+      bookingMap = window.L.map(mapElement, { scrollWheelZoom: false }).setView(mapCenter, 12);
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      }).addTo(bookingMap);
+
+      const wardMarkers = [
+        ["Ol Kalou Town", -0.2714, 36.3788],
+        ["Rurii", -0.3140, 36.4010],
+        ["Passenga", -0.2310, 36.3510],
+        ["Gichungo", -0.2110, 36.4050],
+        ["Captain", -0.3220, 36.3430],
+        ["Kaimbaga", -0.2540, 36.4590],
+        ["Mirangine", -0.1690, 36.3910],
+        ["Engineer", -0.6670, 36.1500],
+        ["Nyahururu", -0.0380, 36.3630],
+      ];
+      wardMarkers.forEach(([ward, latitude, longitude]) => {
+        window.L.circleMarker([latitude, longitude], {
+          radius: 7,
+          color: "#075c40",
+          weight: 2,
+          fillColor: "#20a36f",
+          fillOpacity: 0.9,
+        })
+          .addTo(bookingMap)
+          .bindTooltip(ward)
+          .bindPopup(ward)
+          .on("click", () => {
+            if (bookingAreaInput) {
+              bookingAreaInput.value = ward;
+              bookingAreaInput.dispatchEvent(new Event("input", { bubbles: true }));
+              bookingAreaInput.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            if (bookingMapStatus) bookingMapStatus.textContent = `${ward} selected.`;
+          });
+      });
+      bookingMap.on("click", (event) => {
+        void resolveBookingPin(event.latlng.lat, event.latlng.lng);
+      });
+    } else if (bookingMapStatus) {
+      bookingMapStatus.textContent = "The map could not load. Type your town or ward above to continue.";
+    }
+  }
 
   document.querySelectorAll("[data-use-my-location]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -198,57 +350,28 @@
       updateLocationStatus(status, "Requesting your location. You can still type your area manually.");
       navigator.geolocation.getCurrentPosition(async (position) => {
         const { latitude, longitude } = position.coords;
+        if (button.dataset.locationTarget === "booking-area" && bookingMap) {
+          bookingMap.flyTo([latitude, longitude], Math.max(bookingMap.getZoom(), 14), {
+            animate: true,
+            duration: 0.8,
+          });
+          setBookingPin(latitude, longitude, "Your current location");
+        }
         try {
-          const query = new URLSearchParams({
-            format: "jsonv2",
-            lat: String(latitude),
-            lon: String(longitude),
-            zoom: "16",
-            addressdetails: "1",
-          });
-          const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`, {
-            headers: { "Accept-Language": "en" },
-          });
-          if (!response.ok) throw new Error("Reverse geocoding request failed.");
-          const result = await response.json();
-          const address = result.address || {};
-          const addressText = normalizePlace([
-            result.display_name,
-            address.neighbourhood,
-            address.suburb,
-            address.village,
-            address.hamlet,
-            address.town,
-            address.city,
-            address.county,
-            address.state_district,
-          ].filter(Boolean).join(" "));
-          const localArea = addressText.includes("ol kalou")
-            ? "Ol Kalou Town"
-            : localServiceAreas.find((area) => addressText.includes(normalizePlace(area)));
-          const place = [
-            address.village,
-            address.town,
-            address.city,
-            address.suburb,
-            address.hamlet,
-            address.neighbourhood,
-            address.county,
-            address.state_district,
-          ].find(Boolean);
-          const county = address.county || address.state;
-          const placeAndCounty = [place, county].filter((value, index, list) => (
-            value && list.findIndex((entry) => normalizePlace(entry) === normalizePlace(value)) === index
-          )).join(", ");
-          locationInput.value = localArea || placeAndCounty || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          const location = await reverseGeocodeCoordinates(latitude, longitude);
+          locationInput.value = location.value;
           locationInput.dispatchEvent(new Event("input", { bubbles: true }));
           locationInput.dispatchEvent(new Event("change", { bubbles: true }));
           updateLocationStatus(
             status,
-            localArea
-              ? `Found ${localArea}. Please check the location before submitting.`
+            location.localArea
+              ? `Found ${location.localArea}. Please check the location before submitting.`
               : "Location filled from OpenStreetMap. Please check the town or ward before submitting.",
           );
+          if (button.dataset.locationTarget === "booking-area") {
+            setBookingPin(latitude, longitude, location.value);
+            if (bookingMapStatus) bookingMapStatus.textContent = "Current GPS location selected. You can adjust the pin or edit the area.";
+          }
           locationInput.focus();
         } catch (error) {
           console.error("Could not reverse-geocode current location:", error);
