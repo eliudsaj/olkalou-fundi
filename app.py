@@ -1625,10 +1625,15 @@ def convert_promo_mp4():
         stderr = error.stderr
         if isinstance(stderr, bytes):
             stderr = stderr.decode("utf-8", errors="replace")
-        details = (stderr or "").strip()[-2000:]
+        stderr = stderr or ""
+        logger.error(
+            "Promo MP4 conversion failed with exit code %s. FFmpeg stderr:\n%s",
+            error.returncode,
+            stderr,
+        )
+        details = stderr.strip()[-2000:]
         if not details:
             details = f"FFmpeg exited with status {error.returncode}."
-        logger.warning("Promo MP4 conversion failed: %s", details)
         return jsonify(
             error="The uploaded WebM video could not be converted.",
             details=details,

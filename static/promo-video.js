@@ -495,18 +495,27 @@
     progressLabel.textContent = `Rendering video... ${value}%`;
   }
 
-  function renderForDuration(context, startedAt, duration) {
+  function renderForDuration(context, startedAt, duration, onFrame) {
     return new Promise((resolve, reject) => {
-      const frameInterval = 1000 / 30;
-      const renderFrame = () => {
+      const frameRate = 24;
+      const frameInterval = 1000 / frameRate;
+      let nextFrameAt = performance.now();
+      let lastFrameIndex = -1;
+      const renderFrame = async () => {
         try {
           const elapsed = Math.min((performance.now() - startedAt) / 1000, duration);
           drawFrame(context, elapsed, duration);
+          const frameIndex = Math.floor(elapsed * frameRate);
+          if (onFrame && elapsed < duration && frameIndex > lastFrameIndex) {
+            await onFrame(elapsed, frameIndex, Math.round(frameIndex * 1_000_000 / frameRate));
+            lastFrameIndex = frameIndex;
+          }
           updateProgress((elapsed / duration) * 100);
           if (elapsed >= duration) {
             resolve();
           } else {
-            window.setTimeout(renderFrame, frameInterval);
+            nextFrameAt += frameInterval;
+            window.setTimeout(renderFrame, Math.max(0, nextFrameAt - performance.now()));
           }
         } catch (error) {
           reject(error);
@@ -514,6 +523,168 @@
       };
       renderFrame();
     });
+  }
+
+  async function supportsBrowserMp4() {
+    const muxerLibrary = window.Mp4Muxer;
+    if (
+      typeof window.VideoEncoder !== "function" ||
+      typeof window.AudioEncoder !== "function" ||
+      typeof window.VideoFrame !== "function" ||
+      typeof window.MediaStreamTrackProcessor !== "function" ||
+      typeof muxerLibrary?.Muxer !== "function" ||
+      typeof muxerLibrary?.ArrayBufferTarget !== "function" ||
+      typeof window.VideoEncoder.isConfigSupported !== "function" ||
+      typeof window.AudioEncoder.isConfigSupported !== "function"
+    ) {
+      return false;
+    }
+
+    try {
+      const [videoSupport, audioSupport] = await Promise.all([
+        window.VideoEncoder.isConfigSupported({
+          codec: "avc1.42001f",
+          width: canvas.width,
+          height: canvas.height,
+          bitrate: 1_800_000,
+          framerate: 24,
+        }),
+        window.AudioEncoder.isConfigSupported({
+          codec: "mp4a.40.2",
+          sampleRate: 48_000,
+          numberOfChannels: 2,
+          bitrate: 96_000,
+        }),
+      ]);
+      return Boolean(videoSupport.supported && audioSupport.supported);
+    } catch (error) {
+      console.warn("Browser-native MP4 encoding is unavailable:", error);
+      return false;
+    }
+  }
+
+  function waitForEncoderQueue(encoder, maximumQueueSize = 8) {
+    if (encoder.encodeQueueSize < maximumQueueSize) return Promise.resolve();
+    return new Promise((resolve) => {
+      encoder.addEventListener("dequeue", resolve, { once: true });
+    });
+  }
+
+  async function encodeAudioTrack(track, encoder, encodingFailure) {
+    const processor = new window.MediaStreamTrackProcessor({ track });
+    const reader = processor.readable.getReader();
+    try {
+      while (true) {
+        const { value: audioData, done } = await reader.read();
+        if (done) return;
+        try {
+          await Promise.race([waitForEncoderQueue(encoder), encodingFailure]);
+          encoder.encode(audioData);
+        } finally {
+          audioData.close();
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  async function encodeBrowserMp4(context, duration, audioSetup) {
+    const muxerLibrary = window.Mp4Muxer;
+    const audioTrack = audioSetup.audioDest.stream.getAudioTracks()[0];
+    if (!audioTrack) throw new Error("The browser could not create an audio track for MP4 encoding.");
+
+    const target = new muxerLibrary.ArrayBufferTarget();
+    const audioChannels = audioSetup.audioDest.channelCount || 2;
+    const muxer = new muxerLibrary.Muxer({
+      target,
+      video: {
+        codec: "avc",
+        width: canvas.width,
+        height: canvas.height,
+        frameRate: 24,
+      },
+      audio: {
+        codec: "aac",
+        numberOfChannels: audioChannels,
+        sampleRate: 48_000,
+      },
+      fastStart: false,
+      firstTimestampBehavior: "offset",
+    });
+
+    let encoderError = null;
+    let rejectEncodingFailure;
+    const encodingFailure = new Promise((_, reject) => {
+      rejectEncodingFailure = reject;
+    });
+    encodingFailure.catch(() => {});
+    const reportEncoderError = (error) => {
+      if (encoderError) return;
+      encoderError = error;
+      rejectEncodingFailure(error);
+    };
+    const videoEncoder = new window.VideoEncoder({
+      output: (chunk, metadata) => muxer.addVideoChunk(chunk, metadata),
+      error: reportEncoderError,
+    });
+    const audioEncoder = new window.AudioEncoder({
+      output: (chunk, metadata) => muxer.addAudioChunk(chunk, metadata),
+      error: reportEncoderError,
+    });
+    const audioTracks = audioSetup.audioDest.stream.getAudioTracks();
+
+    try {
+      videoEncoder.configure({
+        codec: "avc1.42001f",
+        width: canvas.width,
+        height: canvas.height,
+        bitrate: 1_800_000,
+        framerate: 24,
+      });
+      audioEncoder.configure({
+        codec: "mp4a.40.2",
+        sampleRate: 48_000,
+        numberOfChannels: audioChannels,
+        bitrate: 96_000,
+      });
+
+      const audioEncoding = encodeAudioTrack(audioTrack, audioEncoder, encodingFailure);
+      audioEncoding.catch((error) => {
+        reportEncoderError(error);
+      });
+      const startedAt = performance.now();
+      audioSetup.start();
+      await renderForDuration(context, startedAt, duration, async (_elapsed, frameIndex, timestamp) => {
+        if (encoderError) throw encoderError;
+        await Promise.race([waitForEncoderQueue(videoEncoder), encodingFailure]);
+        const frame = new VideoFrame(canvas, {
+          timestamp,
+          duration: Math.round(1_000_000 / 24),
+        });
+        try {
+          videoEncoder.encode(frame, {
+            keyFrame: frameIndex === 0 || frameIndex % (24 * 5) === 0,
+          });
+        } finally {
+          frame.close();
+        }
+      });
+
+      audioTracks.forEach((track) => track.stop());
+      await audioEncoding;
+      await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
+      if (encoderError) throw encoderError;
+      muxer.finalize();
+      if (!(target.buffer instanceof ArrayBuffer) || !target.buffer.byteLength) {
+        throw new Error("The browser produced an empty MP4 file.");
+      }
+      return new Blob([target.buffer], { type: "video/mp4" });
+    } finally {
+      audioTracks.forEach((track) => track.stop());
+      if (videoEncoder.state !== "closed") videoEncoder.close();
+      if (audioEncoder.state !== "closed") audioEncoder.close();
+    }
   }
 
   function supportedMimeType() {
@@ -537,7 +708,7 @@
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) throw new Error("This browser cannot mix the required voiceover and music.");
 
-    const context = new AudioContextClass();
+    const context = new AudioContextClass({ sampleRate: 48_000 });
     try {
       const response = await fetch(`/api/promo-voiceover?duration=${duration}`, {
         cache: "force-cache",
@@ -615,11 +786,6 @@
   }
 
   async function generateVideo() {
-    if (!window.MediaRecorder || typeof canvas.captureStream !== "function") {
-      status.textContent = "Video recording is not supported in this browser. Try a current version of Chrome, Edge, or Safari.";
-      return;
-    }
-
     const duration = Number(durationSelect.value);
     if (!promoConfig.durations.includes(duration)) {
       status.textContent = "Choose a supported video duration.";
@@ -646,126 +812,144 @@
     let recorder;
     let safetyTimer;
     let voiceEndTimer;
-    const chunks = [];
     try {
       const context = canvas.getContext("2d", { alpha: false });
       if (!context) throw new Error("This browser could not create the video canvas.");
       context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+      const browserMp4Supported = await supportsBrowserMp4();
+      if (
+        !browserMp4Supported &&
+        (!window.MediaRecorder || typeof canvas.captureStream !== "function")
+      ) {
+        throw new Error("This browser cannot encode MP4 or record a compatible fallback video.");
+      }
+
       audioSetup = await prepareAudio(duration);
       const totalDurationMs = audioSetup.totalDurationMs;
       const totalDuration = totalDurationMs / 1000;
-      canvasStream = canvas.captureStream(24);
-      const videoTracks = canvasStream.getVideoTracks();
-      const audioTracks = audioSetup.audioDest.stream.getAudioTracks();
-      if (!videoTracks.length || !audioTracks.length) {
-        throw new Error("The browser could not create both video and audio tracks.");
-      }
-      const combinedStream = new MediaStream([
-        ...videoTracks,
-        ...audioTracks,
-      ]);
-      const mimeType = supportedMimeType();
-      if (!mimeType) throw new Error("This browser does not support a compatible audio-and-video recording format.");
-      recorder = new MediaRecorder(combinedStream, {
-        mimeType,
-        videoBitsPerSecond: 1_800_000,
-      });
-      let recorderError = null;
-      let renderComplete = false;
-      let durationReached = false;
-      const stopRecorder = () => {
-        if (recorder && recorder.state !== "inactive") recorder.stop();
-      };
-      const stopWhenReady = () => {
-        if (renderComplete && durationReached) stopRecorder();
-      };
-      const stopped = new Promise((resolve) => {
-        recorder.onstop = resolve;
-        recorder.onerror = (event) => {
-          recorderError = event.error || new Error("The browser stopped recording unexpectedly.");
-          stopRecorder();
-        };
-        recorder.ondataavailable = (event) => {
-          if (event.data?.size) chunks.push(event.data);
-        };
-      });
+      let videoBlob;
+      let fileExtension;
+      let conversionError = null;
 
-      drawFrame(context, 0, totalDuration);
-      recorder.start(250);
-      const recordingStartedAt = performance.now();
-      audioSetup.voiceSource.onended = () => {
-        const remainingMs = Math.max(
-          0,
-          totalDurationMs - (performance.now() - recordingStartedAt),
-        );
-        voiceEndTimer = window.setTimeout(() => {
+      if (browserMp4Supported) {
+        status.textContent = "Encoding browser-native H.264/AAC MP4...";
+        videoBlob = await encodeBrowserMp4(context, totalDuration, audioSetup);
+        fileExtension = "mp4";
+      } else {
+        status.textContent = "Browser-native H.264/AAC encoding unavailable; recording a compatible fallback video...";
+        canvasStream = canvas.captureStream(24);
+        const videoTracks = canvasStream.getVideoTracks();
+        const audioTracks = audioSetup.audioDest.stream.getAudioTracks();
+        if (!videoTracks.length || !audioTracks.length) {
+          throw new Error("The browser could not create both video and audio tracks.");
+        }
+        const combinedStream = new MediaStream([
+          ...videoTracks,
+          ...audioTracks,
+        ]);
+        const mimeType = supportedMimeType();
+        if (!mimeType) {
+          throw new Error("This browser does not support a compatible audio-and-video recording format.");
+        }
+        recorder = new MediaRecorder(combinedStream, {
+          mimeType,
+          videoBitsPerSecond: 1_800_000,
+        });
+        const chunks = [];
+        let recorderError = null;
+        let renderComplete = false;
+        let durationReached = false;
+        const stopRecorder = () => {
+          if (recorder && recorder.state !== "inactive") recorder.stop();
+        };
+        const stopWhenReady = () => {
+          if (renderComplete && durationReached) stopRecorder();
+        };
+        const stopped = new Promise((resolve) => {
+          recorder.onstop = resolve;
+          recorder.onerror = (event) => {
+            recorderError = event.error || new Error("The browser stopped recording unexpectedly.");
+            stopRecorder();
+          };
+          recorder.ondataavailable = (event) => {
+            if (event.data?.size) chunks.push(event.data);
+          };
+        });
+
+        drawFrame(context, 0, totalDuration);
+        recorder.start(250);
+        const recordingStartedAt = performance.now();
+        audioSetup.voiceSource.onended = () => {
+          const remainingMs = Math.max(
+            0,
+            totalDurationMs - (performance.now() - recordingStartedAt),
+          );
+          voiceEndTimer = window.setTimeout(() => {
+            durationReached = true;
+            stopWhenReady();
+          }, remainingMs);
+        };
+        audioSetup.start();
+        safetyTimer = window.setTimeout(() => {
           durationReached = true;
           stopWhenReady();
-        }, remainingMs);
-      };
-      audioSetup.start();
-      safetyTimer = window.setTimeout(() => {
-        durationReached = true;
+        }, totalDurationMs);
+        status.textContent = "Rendering your vertical KaziPro promo with synchronized voiceover and music...";
+        await renderForDuration(context, recordingStartedAt, totalDuration);
+        renderComplete = true;
         stopWhenReady();
-      }, totalDurationMs);
-      status.textContent = "Rendering your vertical KaziPro promo with synchronized voiceover and music...";
-      await renderForDuration(context, recordingStartedAt, totalDuration);
-      renderComplete = true;
-      stopWhenReady();
-      await stopped;
-      if (recorderError) throw recorderError;
+        await stopped;
+        if (recorderError) throw recorderError;
 
-      const blobType = recorder.mimeType || mimeType || "video/webm";
-      const recordedBlob = new Blob(chunks, { type: blobType });
-      if (!recordedBlob.size) throw new Error("The browser produced an empty video. Please try again.");
-      let videoBlob = recordedBlob;
-      let fileExtension = blobType.includes("webm") ? "webm" : "mp4";
-      let conversionError = null;
-      if (blobType.includes("webm")) {
-        status.textContent = "Finalizing WhatsApp-ready MP4...";
-        const formData = new FormData();
-        formData.append("video", recordedBlob, "kazipro-olkalou-promo.webm");
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
-        const conversionController = new AbortController();
-        const conversionTimeout = window.setTimeout(
-          () => conversionController.abort(),
-          20_000,
-        );
-        try {
-          const conversionResponse = await fetch("/api/convert-promo-mp4", {
-            method: "POST",
-            headers: { "X-CSRFToken": csrfToken },
-            body: formData,
-            signal: conversionController.signal,
-          });
-          if (!conversionResponse.ok) {
-            let errorMessage = `MP4 conversion failed (HTTP ${conversionResponse.status}).`;
-            try {
-              const errorBody = await conversionResponse.json();
-              if (typeof errorBody.error === "string") errorMessage = errorBody.error;
-              if (typeof errorBody.details === "string") {
-                errorMessage += ` ${errorBody.details}`;
+        const blobType = recorder.mimeType || mimeType || "video/webm";
+        const recordedBlob = new Blob(chunks, { type: blobType });
+        if (!recordedBlob.size) throw new Error("The browser produced an empty video. Please try again.");
+        videoBlob = recordedBlob;
+        fileExtension = blobType.includes("webm") ? "webm" : "mp4";
+        if (blobType.includes("webm")) {
+          status.textContent = "Finalizing WhatsApp-ready MP4...";
+          const formData = new FormData();
+          formData.append("video", recordedBlob, "kazipro-olkalou-promo.webm");
+          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+          const conversionController = typeof AbortController === "function"
+            ? new AbortController()
+            : null;
+          const conversionTimeout = conversionController
+            ? window.setTimeout(() => conversionController.abort(), 20_000)
+            : null;
+          try {
+            const conversionResponse = await fetch("/api/convert-promo-mp4", {
+              method: "POST",
+              headers: { "X-CSRFToken": csrfToken },
+              body: formData,
+              signal: conversionController?.signal,
+            });
+            if (!conversionResponse.ok) {
+              let errorMessage = `MP4 conversion failed (HTTP ${conversionResponse.status}).`;
+              try {
+                const errorBody = await conversionResponse.json();
+                if (typeof errorBody.error === "string") errorMessage = errorBody.error;
+                if (typeof errorBody.details === "string") {
+                  errorMessage += ` ${errorBody.details}`;
+                }
+              } catch (error) {
+                console.error("Could not read the MP4 conversion error response:", error);
               }
-            } catch (error) {
-              console.error("Could not read the MP4 conversion error response:", error);
+              throw new Error(errorMessage);
             }
-            throw new Error(errorMessage);
+            const convertedBlob = await conversionResponse.blob();
+            if (!convertedBlob.size || !convertedBlob.type.includes("video/mp4")) {
+              throw new Error("The converter returned an invalid MP4 file.");
+            }
+            videoBlob = convertedBlob;
+            fileExtension = "mp4";
+          } catch (error) {
+            conversionError = error;
+            fileExtension = "webm";
+          } finally {
+            if (conversionTimeout) window.clearTimeout(conversionTimeout);
           }
-          const convertedBlob = await conversionResponse.blob();
-          if (!convertedBlob.size || !convertedBlob.type.includes("video/mp4")) {
-            throw new Error("The converter returned an invalid MP4 file.");
-          }
-          videoBlob = convertedBlob;
-          fileExtension = "mp4";
-        } catch (error) {
-          conversionError = error;
-          videoBlob = recordedBlob;
-          fileExtension = "webm";
-        } finally {
-          window.clearTimeout(conversionTimeout);
         }
-      } else if (!blobType.includes("mp4")) {
-        throw new Error("The browser produced an unsupported video format.");
       }
 
       videoUrl = URL.createObjectURL(videoBlob);
@@ -787,6 +971,7 @@
         download.click();
       } else {
         status.textContent = `Your ${actualDuration}-second H.264/AAC MP4, including the complete voiceover and ending hold, is ready to preview and download.`;
+        download.click();
       }
     } catch (error) {
       if (recorder && recorder.state !== "inactive") recorder.stop();

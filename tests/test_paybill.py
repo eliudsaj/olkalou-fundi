@@ -1123,6 +1123,12 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertIn(b"downloads as a mobile-ready H.264/AAC MP4", response.data)
         self.assertIn(b'<video id="promo-video-preview"', response.data)
+        muxer_cdn = b"https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"
+        self.assertIn(muxer_cdn, response.data)
+        self.assertLess(
+            response.data.index(muxer_cdn),
+            response.data.index(b'<script src="/static/promo-video.js"></script>'),
+        )
         self.assertIn(b'<script src="/static/promo-video.js"></script>', response.data)
         self.assertIn(
             b'<canvas id="promo-video-canvas" class="promo-video-canvas" width="720" height="1280"',
@@ -1144,6 +1150,25 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn("voiceGain.gain.value = 1.0;", video_script_text)
         self.assertIn("musicGain.gain.linearRampToValueAtTime(0.08", video_script_text)
         self.assertIn("audioSetup.audioDest.stream.getAudioTracks()", video_script_text)
+        self.assertIn("typeof window.VideoEncoder !== \"function\"", video_script_text)
+        self.assertIn("typeof window.AudioEncoder !== \"function\"", video_script_text)
+        self.assertIn("typeof window.MediaStreamTrackProcessor !== \"function\"", video_script_text)
+        self.assertIn("new muxerLibrary.ArrayBufferTarget()", video_script_text)
+        self.assertIn("new muxerLibrary.Muxer({", video_script_text)
+        self.assertIn('codec: "avc1.42001f"', video_script_text)
+        self.assertIn('codec: "mp4a.40.2"', video_script_text)
+        self.assertIn("sampleRate: 48_000", video_script_text)
+        self.assertIn("firstTimestampBehavior: \"offset\"", video_script_text)
+        self.assertIn("new window.MediaStreamTrackProcessor({ track })", video_script_text)
+        self.assertIn("encoder.encode(audioData)", video_script_text)
+        self.assertIn("videoEncoder.encode(frame,", video_script_text)
+        self.assertIn("new AudioContextClass({ sampleRate: 48_000 })", video_script_text)
+        native_branch_start = video_script_text.index("if (browserMp4Supported) {")
+        fallback_branch_start = video_script_text.index("} else {", native_branch_start)
+        conversion_call = video_script_text.index(
+            'fetch("/api/convert-promo-mp4"', fallback_branch_start
+        )
+        self.assertGreater(conversion_call, fallback_branch_start)
         self.assertIn('"video/mp4;codecs=avc1,mp4a.40.2"', video_script_text)
         self.assertIn(
             'if (mimeType === "video/mp4" && !explicitMp4Supported) return false;',
@@ -1157,7 +1182,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn('fetch("/api/convert-promo-mp4"', video_script_text)
         self.assertIn('headers: { "X-CSRFToken": csrfToken }', video_script_text)
         self.assertIn("new AbortController()", video_script_text)
-        self.assertIn("signal: conversionController.signal", video_script_text)
+        self.assertIn("signal: conversionController?.signal", video_script_text)
         self.assertIn("canvas.captureStream(24)", video_script_text)
         self.assertIn("videoBitsPerSecond: 1_800_000", video_script_text)
         self.assertIn(
@@ -1165,6 +1190,10 @@ class PaybillWorkflowTests(unittest.TestCase):
             video_script_text,
         )
         self.assertIn('download.click();', video_script_text)
+        self.assertIn(
+            'status.textContent = `Your ${actualDuration}-second H.264/AAC MP4, including the complete voiceover and ending hold, is ready to preview and download.`;\n        download.click();',
+            video_script_text,
+        )
         self.assertIn('status.textContent = "Finalizing WhatsApp-ready MP4...";', video_script_text)
         self.assertIn(
             'download.download = `kazipro-olkalou-promo.${fileExtension}`;',
@@ -1200,9 +1229,12 @@ class PaybillWorkflowTests(unittest.TestCase):
             '"video/webm;codecs=vp8,opus"',
             '"video/webm"',
         ]
+        mime_type_implementation = video_script_text[
+            video_script_text.index("function supportedMimeType()"):
+        ]
         self.assertEqual(
-            [video_script_text.index(candidate) for candidate in mime_candidates],
-            sorted(video_script_text.index(candidate) for candidate in mime_candidates),
+            [mime_type_implementation.index(candidate) for candidate in mime_candidates],
+            sorted(mime_type_implementation.index(candidate) for candidate in mime_candidates),
         )
         promo_styles = (Path(__file__).resolve().parents[1] / "static/style.css").read_text()
         self.assertIn(
@@ -1424,11 +1456,12 @@ class PaybillWorkflowTests(unittest.TestCase):
                                 stderr=b"encoder failed on sample",
                             ),
                         ):
-                            conversion_error = client.post(
-                                "/api/convert-promo-mp4",
-                                data={"video": (io.BytesIO(b"webm-sample"), "promo.webm")},
-                                headers=headers,
-                            )
+                            with self.assertLogs("app", level="ERROR") as conversion_logs:
+                                conversion_error = client.post(
+                                    "/api/convert-promo-mp4",
+                                    data={"video": (io.BytesIO(b"webm-sample"), "promo.webm")},
+                                    headers=headers,
+                                )
                     self.assertEqual(conversion_error.status_code, 422)
                     self.assertEqual(
                         conversion_error.get_json()["error"],
@@ -1439,6 +1472,10 @@ class PaybillWorkflowTests(unittest.TestCase):
                         conversion_error.get_json()["details"],
                     )
                     self.assertEqual(conversion_error.get_json()["return_code"], 1)
+                    self.assertIn(
+                        "encoder failed on sample",
+                        "\n".join(conversion_logs.output),
+                    )
                     self.assertEqual(list(Path(temp_dir).iterdir()), [])
 
             with patch("app.PROMO_CONVERSION_MAX_BYTES", 16):
