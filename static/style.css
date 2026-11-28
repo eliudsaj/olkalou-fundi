@@ -93,12 +93,7 @@ a{color:inherit;text-decoration:none}
 
 html{scroll-behavior:smooth}
 [hidden]{display:none!important}
-.popup-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#10291dcc;padding:18px}
-.exit-reminder-card{position:relative;width:min(100%,440px);display:grid;gap:12px;border:1px solid #dfe9e1;border-radius:22px;background:#fff;padding:26px;box-shadow:0 24px 80px #10291d55}
-.exit-reminder-card h2{max-width:350px;color:#18382b;font-size:clamp(22px,6vw,30px);font-weight:900;letter-spacing:-.04em;line-height:1.12}
-.exit-reminder-card>.button{min-height:48px;white-space:normal;text-align:center}
 .popup-close{display:grid;width:34px;height:34px;place-items:center;border:0;border-radius:50%;background:#eef4ef;color:#42574b;font-size:23px;line-height:1;cursor:pointer}
-.exit-reminder-card>.popup-close{position:absolute;top:12px;right:12px}
 .floating-install-card{position:fixed;z-index:70;left:12px;bottom:calc(82px + env(safe-area-inset-bottom));width:min(310px,calc(100vw - 24px));border:1px solid #cfe0d5;border-radius:16px;background:#fff;padding:15px 48px 14px 15px;box-shadow:0 12px 38px #12382a24}
 .floating-install-card>.popup-close{position:absolute;top:9px;right:9px}
 .floating-install-card>strong{display:block;color:#173c2c;font-size:14px;font-weight:900}
@@ -116,7 +111,4 @@ html{scroll-behavior:smooth}
 .support-custom-label{display:block;margin:11px 0 5px;color:#52675a;font-size:10px;font-weight:800}
 .support-chat-panel textarea{width:100%;resize:vertical;border:1px solid #dce5dd;border-radius:9px;padding:9px;color:#18382b;font-size:12px}
 .support-chat-panel>.button{min-height:40px;margin-top:8px}
-.welcome-back-bar{position:fixed;z-index:80;top:10px;left:50%;display:flex;width:min(720px,calc(100vw - 20px));transform:translateX(-50%);align-items:center;gap:10px;border:1px solid #cfe0d5;border-radius:14px;background:#fff;padding:11px 42px 11px 13px;color:#315141;font-size:12px;box-shadow:0 9px 28px #12382a22}
-.welcome-back-bar .button{flex:none;min-height:38px;padding:8px 11px;font-size:10px}
-.welcome-back-dismiss{position:absolute;top:6px;right:6px;border:0;background:transparent;color:#607168;font-size:19px;cursor:pointer}
-@media(max-width:520px){.welcome-back-bar{align-items:flex-start;flex-direction:column}.welcome-back-bar .button{width:100%}.support-chat-toggle{min-height:46px;padding:0 13px;font-size:11px}.support-chat-icon{font-size:15px}.floating-install-card{bottom:calc(72px + env(safe-area-inset-bottom))}}
+@media(max-width:520px){.support-chat-toggle{min-height:46px;padding:0 13px;font-size:11px}.support-chat-icon{font-size:15px}.floating-install-card{bottom:calc(72px + env(safe-area-inset-bottom))}}

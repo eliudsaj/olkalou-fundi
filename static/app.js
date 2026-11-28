@@ -116,7 +116,10 @@
   window.setTimeout(() => {
     if (isStandalone || !installPromptCard) return;
     try {
-      if (window.localStorage.getItem("kazipro-install-prompt-dismissed") === "true") return;
+      if (
+        window.localStorage.getItem("kazipro-install-prompt-dismissed") === "true" ||
+        window.localStorage.getItem("olkalou-pwa-install-recorded") === "true"
+      ) return;
     } catch (error) {
       console.error("Could not read install prompt preference:", error);
     }
@@ -130,7 +133,7 @@
         installPromptAction.textContent = isIos ? "How to install" : "Install / Add to Home Screen";
       }
     }
-  }, 2000);
+  }, 3000);
 
   window.addEventListener("appinstalled", () => {
     recordPwaInstall();
@@ -179,11 +182,6 @@
         console.error("Could not show request confirmation notification:", error);
       }
     }
-    try {
-      window.localStorage.removeItem("kazipro-followup-draft");
-    } catch (error) {
-      console.error("Could not clear the saved follow-up reminder:", error);
-    }
   }
 
   const adminAlertsButton = document.getElementById("enable-admin-alerts");
@@ -219,170 +217,6 @@
         } finally {
           adminAlertsButton.disabled = false;
         }
-      });
-    }
-  }
-
-  const exitReminder = document.getElementById("exit-reminder");
-  const closeExitReminder = document.getElementById("exit-reminder-close");
-  const exitReminderBooking = document.getElementById("exit-reminder-booking");
-  const exitReminderRegistration = document.getElementById("exit-reminder-registration");
-  const exitReminderStorageKey = "kazipro-exit-reminder-shown";
-  const followupDraftKey = "kazipro-followup-draft";
-  const submittedFormKey = "kazipro-form-submitted";
-  const safeStorageGet = (storage, key) => {
-    try {
-      return storage.getItem(key);
-    } catch (error) {
-      console.error("Could not read browser reminder settings:", error);
-      return null;
-    }
-  };
-  const safeStorageSet = (storage, key, value) => {
-    try {
-      storage.setItem(key, value);
-    } catch (error) {
-      console.error("Could not save browser reminder settings:", error);
-    }
-  };
-  const safeStorageRemove = (storage, key) => {
-    try {
-      storage.removeItem(key);
-    } catch (error) {
-      console.error("Could not clear browser reminder settings:", error);
-    }
-  };
-  let exitReminderShown = false;
-  const hasSubmittedForm = () => safeStorageGet(window.sessionStorage, submittedFormKey) === "true";
-  const exitReminderEligible = () =>
-    !hasSubmittedForm() &&
-    safeStorageGet(window.sessionStorage, exitReminderStorageKey) !== "true" &&
-    window.location.pathname !== "/admin";
-  const showExitReminder = () => {
-    if (
-      exitReminderShown ||
-      !exitReminder ||
-      !exitReminderEligible()
-    ) return;
-    exitReminderShown = true;
-    safeStorageSet(window.sessionStorage, exitReminderStorageKey, "true");
-    exitReminder.hidden = false;
-    closeExitReminder?.focus();
-  };
-  const hideExitReminder = () => {
-    if (exitReminder) exitReminder.hidden = true;
-  };
-  exitReminderBooking?.addEventListener("click", () => {
-    safeStorageSet(window.localStorage, followupDraftKey, "booking");
-  });
-  exitReminderRegistration?.addEventListener("click", () => {
-    safeStorageSet(window.localStorage, followupDraftKey, "registration");
-  });
-  closeExitReminder?.addEventListener("click", hideExitReminder);
-  exitReminder?.addEventListener("click", (event) => {
-    if (event.target === exitReminder) hideExitReminder();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hideExitReminder();
-  });
-  if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: fine)").matches) {
-    document.addEventListener("mouseout", (event) => {
-      if (event.clientY <= 10 && !event.relatedTarget) showExitReminder();
-    });
-  }
-  if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: coarse)").matches) {
-    let mobileHistoryGuardActive = false;
-    const installMobileHistoryGuard = () => {
-      if (mobileHistoryGuardActive || exitReminderShown || !exitReminderEligible()) return;
-      try {
-        window.history.pushState({ kaziproGuard: true }, "");
-        mobileHistoryGuardActive = true;
-      } catch (error) {
-        console.error("Could not install mobile exit guard:", error);
-      }
-    };
-    ["pointerdown", "touchstart", "keydown", "scroll"].forEach((eventName) => {
-      window.addEventListener(eventName, installMobileHistoryGuard, {
-        once: true,
-        passive: true,
-      });
-    });
-
-    window.addEventListener("popstate", () => {
-      if (!mobileHistoryGuardActive || exitReminderShown || !exitReminderEligible()) return;
-      try {
-        window.history.pushState({ kaziproGuard: true }, "");
-      } catch (error) {
-        console.error("Could not restore mobile exit guard:", error);
-      }
-      showExitReminder();
-    });
-
-    let pageWasHidden = false;
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") {
-        pageWasHidden = true;
-      } else if (pageWasHidden) {
-        pageWasHidden = false;
-        showExitReminder();
-      }
-    });
-
-    let previousScrollY = window.scrollY;
-    let previousScrollTime = performance.now();
-    let hasScrolledDown = previousScrollY > 160;
-    window.addEventListener(
-      "scroll",
-      () => {
-        const currentScrollY = window.scrollY;
-        const currentTime = performance.now();
-        const upwardDistance = previousScrollY - currentScrollY;
-        const elapsed = currentTime - previousScrollTime;
-        if (currentScrollY > 160) hasScrolledDown = true;
-        if (
-          hasScrolledDown &&
-          previousScrollY > 120 &&
-          currentScrollY <= 120 &&
-          upwardDistance >= 50 &&
-          elapsed <= 300
-        ) {
-          showExitReminder();
-        }
-        previousScrollY = currentScrollY;
-        previousScrollTime = currentTime;
-      },
-      { passive: true },
-    );
-  }
-  document.querySelectorAll("#booking-form, .callback-form, #fundi-register-form").forEach((form) => {
-    form.addEventListener("submit", () => {
-      safeStorageSet(window.sessionStorage, submittedFormKey, "true");
-      hideExitReminder();
-    });
-  });
-
-  const welcomeBackBar = document.getElementById("welcome-back-bar");
-  if (document.getElementById("lead-board")) {
-    safeStorageRemove(window.localStorage, followupDraftKey);
-  }
-  if (window.location.pathname === "/" && welcomeBackBar) {
-    const draftType = safeStorageGet(window.localStorage, followupDraftKey);
-    if (draftType) {
-      const welcomeCopy = document.getElementById("welcome-back-copy");
-      const welcomeAction = document.getElementById("welcome-back-action");
-      if (draftType === "registration") {
-        welcomeCopy.textContent = "Welcome back! Finish creating your KaziPro artisan profile and claim your trial credits.";
-        welcomeAction.textContent = "Finish Artisan Registration";
-        welcomeAction.href = "/fundis";
-      } else {
-        welcomeCopy.textContent = "Welcome back! Finish your booking or request a free callback from a local artisan.";
-        welcomeAction.textContent = "Continue Booking";
-        welcomeAction.href = "/#booking-form";
-      }
-      welcomeBackBar.hidden = false;
-      document.getElementById("welcome-back-dismiss")?.addEventListener("click", () => {
-        safeStorageRemove(window.localStorage, followupDraftKey);
-        welcomeBackBar.hidden = true;
       });
     }
   }

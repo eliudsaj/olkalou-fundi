@@ -569,7 +569,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v8", service_worker.data)
+        self.assertIn(b"kazipro-static-v9", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
@@ -673,6 +673,42 @@ class PaybillWorkflowTests(unittest.TestCase):
             self.assertEqual(lead.phone, "0712345678")
             self.assertEqual(lead.utm_source, "whatsapp")
             self.assertEqual(lead.ward, "Kahawa Sukari, Kiambu")
+
+    def test_only_install_and_support_popups_are_active(self):
+        client = app.test_client()
+        page = client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'id="install-prompt-card"', page.data)
+        self.assertIn(b'id="support-chat-widget"', page.data)
+        self.assertNotIn(b"exit-reminder", page.data)
+        self.assertNotIn(b"Leaving So Soon", page.data)
+        self.assertNotIn(b"welcome-back-bar", page.data)
+
+        script = client.get("/static/app.js")
+        script_text = script.get_data(as_text=True)
+        script.close()
+        self.assertIn("kazipro-install-prompt-dismissed", script_text)
+        self.assertIn("olkalou-pwa-install-recorded", script_text)
+        self.assertIn("On iPhone Safari, tap Share → Add to Home Screen.", script_text)
+        self.assertIn("}, 3000);", script_text)
+        for removed_behavior in (
+            "exitReminder",
+            "kazipro-exit-reminder",
+            "kazipro-followup-draft",
+            "popstate",
+            "mouseout",
+            "showExitReminder",
+            "welcomeBackBar",
+        ):
+            self.assertNotIn(removed_behavior, script_text)
+        self.assertIn('window.open(url, "_blank", "noopener,noreferrer")', script_text)
+        self.assertIn("https://wa.me/${adminWhatsAppPhone}?text=", script_text)
+        self.assertIn('document.addEventListener("visibilitychange"', script_text)
+
+        styles = client.get("/static/style.css")
+        style_text = styles.get_data(as_text=True)
+        styles.close()
+        self.assertIn(".support-chat-widget{position:fixed;z-index:9999;", style_text)
 
     def test_admin_analytics_and_demo_masked_csv_export(self):
         with app.app_context():
