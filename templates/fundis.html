@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Fundi portal | KaziPro{% endblock %}
+{% block title %}Service Pro Portal | KaziPro{% endblock %}
 {% block content %}
 <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
   {% if demo_mode %}
@@ -8,13 +8,13 @@
   {% if not fundi %}
   <div class="mx-auto max-w-5xl">
     <div class="mb-8 text-center">
-      <p class="section-kicker justify-center">LOCAL WORK. LOCAL SKILLS.</p>
-      <h1 class="page-title mt-2">Grow your fundi business in Ol Kalou.</h1>
-      <p class="muted mx-auto mt-3 max-w-2xl">Create your profile, share your VTC credentials, and connect with nearby customers. Get two trial credits after verification.</p>
+      <p class="section-kicker justify-center">SKILLED WORK. TRUSTED CONNECTIONS.</p>
+      <h1 class="page-title mt-2">Grow your Service Pro business across Kenya.</h1>
+      <p class="muted mx-auto mt-3 max-w-2xl">Create your profile, share your VTC credentials, and connect with customers near you. Get two trial credits after verification.</p>
     </div>
     <div class="grid items-start gap-5 lg:grid-cols-[.8fr_1.2fr]">
       <div class="booking-card">
-        <p class="section-kicker">WELCOME BACK</p><h2 class="mt-2">Fundi login</h2>
+        <p class="section-kicker">WELCOME BACK</p><h2 class="mt-2">Service Pro login</h2>
         <p class="muted mb-5 mt-1 text-sm">See new jobs and manage your contacts.</p>
         <form id="fundi-login-form" method="post" class="space-y-4">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="login">
@@ -23,12 +23,12 @@
           <button class="button button-primary w-full" type="submit">Log in to your portal</button>
           {% if demo_mode %}<button class="button button-light w-full" type="button" data-demo-login="fundi">Quick demo login</button>{% endif %}
         </form>
-        {% if demo_mode %}<p class="test-credentials mt-4">Demo fundi: <strong>0700000000</strong><br>PIN: <strong>1234</strong></p>{% endif %}
+        {% if demo_mode %}<p class="test-credentials mt-4">Demo Service Pro: <strong>0700000000</strong><br>PIN: <strong>1234</strong></p>{% endif %}
       </div>
 
       <div class="booking-card registration-card">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div><p class="section-kicker">JOIN THE NETWORK</p><h2 class="mt-2">Build your local profile</h2></div>
+          <div><p class="section-kicker">JOIN THE NETWORK</p><h2 class="mt-2">Build your professional profile</h2></div>
           <span class="free-pill">2 trial credits after approval</span>
         </div>
         <p class="muted mb-5 mt-2 text-sm">Tell customers what you do, where you work, and what training you’ve completed.</p>
@@ -48,7 +48,7 @@
               <input name="institution" maxlength="120" placeholder="e.g. Nyandarua VTC">
               <span class="field-hint">Add your qualification or institution (at least one is required).</span>
             </label>
-            <label class="field-label">Referral Code <span class="field-hint">Optional — enter a fellow fundi’s invite code.</span>
+            <label class="field-label">Referral Code <span class="field-hint">Optional — enter a fellow Service Pro’s invite code.</span>
               <input name="referral_code" value="{{ referral_code }}" maxlength="10" pattern="OKF-[A-HJ-NP-Z2-9]{6}" placeholder="OKF-ABC234" autocapitalize="characters">
             </label>
             <label class="field-label sm:col-span-2">Create a 4-digit PIN
@@ -64,14 +64,14 @@
             </div>
           </fieldset>
           <fieldset class="choice-fieldset">
-            <legend>Ol Kalou service zones <span>Choose every area you cover</span></legend>
+            <legend>Counties, towns &amp; service areas <span>Choose every location you cover</span></legend>
             <div class="check-grid zone-check-grid">
               {% for zone in service_zones %}
               <label class="check-option"><input type="checkbox" name="service_zones" value="{{ zone }}"><span>{{ zone }}</span></label>
               {% endfor %}
             </div>
           </fieldset>
-          <button class="button button-primary w-full" type="submit">Create my fundi profile <span aria-hidden="true">→</span></button>
+          <button class="button button-primary w-full" type="submit">Create my Service Pro profile <span aria-hidden="true">→</span></button>
           <p class="privacy-note">New accounts are reviewed before lead contacts can be unlocked.</p>
         </form>
       </div>
@@ -80,8 +80,8 @@
   {% else %}
   <div class="portal-topline">
     <div>
-      <p class="section-kicker">OL KALOU JOB BOARD</p>
-      <h1 class="page-title mt-1">Habari, {{ fundi.fundi_name or "fundi" }}.</h1>
+      <p class="section-kicker">SERVICE PRO LEAD BOARD · KENYA</p>
+      <h1 class="page-title mt-1">Habari, {{ fundi.fundi_name or "Service Pro" }}.</h1>
       <p class="muted mt-1">{{ fundi.phone }} · {{ fundi.credential_label or "Add your VTC credentials to your profile" }}</p>
     </div>
     <form method="post" action="{{ url_for('fundi_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-light" type="submit">Log out</button></form>
@@ -91,7 +91,7 @@
     <article class="kpi-card"><span class="kpi-icon kpi-mint">↗</span><div><span class="kpi-label">Matching leads</span><strong>{{ matching_leads }}</strong><small>Based on your trades &amp; zones</small></div></article>
     <article class="kpi-card"><span class="kpi-icon kpi-gold">✦</span><div><span class="kpi-label">Credits left</span><strong>{{ fundi.credits }}</strong><small>Trial credits &amp; unlock balance</small></div></article>
     <article class="kpi-card"><span class="kpi-icon kpi-blue">☎</span><div><span class="kpi-label">Unlocked contacts</span><strong>{{ unlocked_contacts }}</strong><small>Customers ready to reach</small></div></article>
-    <article class="kpi-card"><span class="kpi-icon {% if fundi.verified %}kpi-mint{% else %}kpi-gold{% endif %}">✓</span><div><span class="kpi-label">Profile status</span><strong class="status-kpi">{{ "Verified" if fundi.verified else "In review" }}</strong><small>{{ "VTC profile approved" if fundi.verified else "Admin review needed to unlock" }}</small></div></article>
+    <article class="kpi-card"><span class="kpi-icon {% if fundi.verified %}kpi-mint{% else %}kpi-gold{% endif %}">✓</span><div><span class="kpi-label">Profile status</span><strong class="status-kpi">{{ "Verified" if fundi.verified else "In review" }}</strong><small>{{ "Service Pro profile approved" if fundi.verified else "Admin review needed to unlock" }}</small></div></article>
   </div>
 
   {% if not fundi.verified %}<div class="notice notice-warn mt-5">Your account is waiting for admin verification. You can browse jobs, but can’t unlock customer numbers yet.</div>{% endif %}
@@ -99,7 +99,7 @@
   <div class="portal-tools mt-6">
     <article class="share-card">
       <div class="share-card-heading"><span class="share-icon">↗</span><div><p class="section-kicker">GET THE WORD OUT</p><h2>Share &amp; promote your profile</h2></div></div>
-      <p class="muted mt-2 text-sm">Let neighbours know what you do. Your personal profile link includes your trades, credentials and service zones.</p>
+      <p class="muted mt-2 text-sm">Let customers know what you do. Your personal profile link includes your trades, credentials and service areas.</p>
       <textarea id="share-text" class="share-message" rows="4" readonly aria-label="Profile sharing message">{{ share_message }}</textarea>
       <div class="share-actions">
         <button id="copy-share" type="button" class="button button-outline">Copy text</button>
@@ -109,13 +109,13 @@
       <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
       <a class="profile-link" href="{{ profile_url }}" target="_blank" rel="noopener noreferrer">Preview public profile ↗</a>
       <div class="referral-invite-card">
-        <div><p class="section-kicker">GROW OUR LOCAL NETWORK</p><p class="referral-code-label">Your referral code <strong>{{ fundi.referral_code }}</strong></p></div>
-        <p class="muted text-sm">Earn one free lead credit when a fundi you invite is verified.</p>
-        <a class="button button-whatsapp referral-invite-button" href="https://wa.me/?text={{ referral_message|urlencode }}" target="_blank" rel="noopener noreferrer">Invite a Fellow VTC Fundi (+1 Free Credit)</a>
+        <div><p class="section-kicker">GROW OUR SERVICE PRO NETWORK</p><p class="referral-code-label">Your referral code <strong>{{ fundi.referral_code }}</strong></p></div>
+        <p class="muted text-sm">Earn one free lead credit when a Service Pro you invite is verified.</p>
+        <a class="button button-whatsapp referral-invite-button" href="https://wa.me/?text={{ referral_message|urlencode }}" target="_blank" rel="noopener noreferrer">Invite a Fellow Service Pro (+1 Free Credit)</a>
       </div>
     </article>
     <details class="profile-editor">
-      <summary><span><strong>Edit your profile</strong><small>Update trades, credentials and the areas you cover</small></span><span class="summary-arrow">⌄</span></summary>
+      <summary><span><strong>Edit your profile</strong><small>Update trades, credentials and the locations you cover</small></span><span class="summary-arrow">⌄</span></summary>
       <form method="post" action="{{ url_for('update_fundi_profile') }}" class="profile-edit-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="field-label">Your name<input name="fundi_name" value="{{ fundi.fundi_name }}" maxlength="80" required></label>
@@ -138,7 +138,7 @@
           </div>
         </fieldset>
         <fieldset class="choice-fieldset">
-          <legend>Service zones <span>Choose all that apply</span></legend>
+          <legend>Counties, towns &amp; service areas <span>Choose all that apply</span></legend>
           <div class="check-grid zone-check-grid">
             {% for zone in service_zones %}
             <label class="check-option"><input type="checkbox" name="service_zones" value="{{ zone }}" {% if zone in fundi.zones %}checked{% endif %}><span>{{ zone }}</span></label>
@@ -227,13 +227,13 @@
   </section>
 
   <section class="mt-8">
-    <div class="section-title-row"><div><p class="section-kicker">FRESH OPPORTUNITIES</p><h2 class="section-title">Open local jobs</h2></div><span class="muted text-sm" id="lead-count"></span></div>
+    <div class="section-title-row"><div><p class="section-kicker">FRESH OPPORTUNITIES</p><h2 class="section-title">Open leads near you</h2></div><span class="muted text-sm" id="lead-count"></span></div>
     <div class="board-toolbar">
       <div class="trade-pills" id="trade-pills" aria-label="Filter by trade">
         <button class="trade-pill active" type="button" data-category="">All trades</button>
         {% for category in category_catalog %}<button class="trade-pill" type="button" data-category="{{ category.name }}">{{ category.name }}</button>{% endfor %}
       </div>
-      <label class="field-label area-filter">Area
+      <label class="field-label area-filter">County / town
         <select id="filter-area"><option value="">All areas</option>{% for area in areas %}<option>{{ area }}</option>{% endfor %}</select>
       </label>
     </div>

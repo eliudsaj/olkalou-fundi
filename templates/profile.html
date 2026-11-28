@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}{{ fundi.fundi_name or "Local fundi" }} | KaziPro{% endblock %}
+{% block title %}{{ fundi.fundi_name or "Service Pro" }} | KaziPro{% endblock %}
 {% block content %}
 <section class="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
   <div class="booking-card public-profile-card">
     <div class="profile-avatar" aria-hidden="true">{{ (fundi.fundi_name or "F")[:1]|upper }}</div>
-    <p class="section-kicker mt-5">OL KALOU LOCAL FUNDI</p>
-    <h1 class="page-title mt-2">{{ fundi.fundi_name or "Local fundi" }}</h1>
+    <p class="section-kicker mt-5">VERIFIED SERVICE PRO · KENYA</p>
+    <h1 class="page-title mt-2">{{ fundi.fundi_name or "Service Pro" }}</h1>
     <div class="profile-status {% if fundi.verified %}verified{% else %}pending{% endif %}">
       <span class="status-dot"></span>
       {{ "Verified provider" if fundi.verified else "Verification pending" }}
     </div>
-    <p class="profile-credential">{{ fundi.credential_label or "Local service professional" }}</p>
+    <p class="profile-credential">{{ fundi.credential_label or "Service professional" }}</p>
     <div class="profile-block">
       <h2>Trade skills</h2>
       <div class="profile-chip-list">
@@ -25,14 +25,14 @@
     </div>
     {% if fundi.verified %}
     <div class="profile-contact">
-      <a class="button button-primary" href="tel:+254{{ fundi.phone[1:] }}">Call {{ fundi.fundi_name or "fundi" }}</a>
-      <a class="button button-whatsapp" href="https://wa.me/254{{ fundi.phone[1:] }}" target="_blank" rel="noopener noreferrer">WhatsApp {{ fundi.fundi_name or "fundi" }}</a>
+      <a class="button button-primary" href="tel:+254{{ fundi.phone[1:] }}">Call {{ fundi.fundi_name or "Service Pro" }}</a>
+      <a class="button button-whatsapp" href="https://wa.me/254{{ fundi.phone[1:] }}" target="_blank" rel="noopener noreferrer">WhatsApp {{ fundi.fundi_name or "Service Pro" }}</a>
     </div>
     {% else %}
     <div class="notice notice-warn mt-6">This provider’s profile is being reviewed. Direct contact options will appear after verification.</div>
     {% endif %}
     <p class="privacy-note mt-6">Profile shared by its owner. Confirm the job details and agreed rate directly with your provider.</p>
-    <a class="profile-back-link" href="{{ url_for('home') }}">Browse all Ol Kalou services →</a>
+    <a class="profile-back-link" href="{{ url_for('home') }}">Browse services near you →</a>
   </div>
 </section>
 {% endblock %}

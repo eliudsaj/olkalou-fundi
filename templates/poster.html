@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Print a KaziPro QR Poster | Ol Kalou &amp; Nyandarua{% endblock %}
-{% block meta_description %}Print a KaziPro A4 QR poster for Ol Kalou shops, stages, and community noticeboards. Scan to request a trusted local fundi.{% endblock %}
+{% block title %}Print a KaziPro QR Poster | Service Pros Across Kenya{% endblock %}
+{% block meta_description %}Print a KaziPro A4 QR poster for shops, stages and community boards across Kenya. Scan to book a verified VTC-trained Service Pro near you.{% endblock %}
 {% block content %}
 <section class="poster-tool mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
   <div class="poster-toolbar">
     <div>
       <p class="section-kicker">SHARE KAZIPRO IN YOUR COMMUNITY</p>
       <h1 class="page-title mt-2">Printable A4 QR Poster</h1>
-      <p class="muted mt-2">Print a sharp poster for local shops, boda stages, and community boards.</p>
+      <p class="muted mt-2">Print a sharp poster for shops, boda stages, and community boards across Kenya.</p>
     </div>
     <button id="print-poster" class="button button-primary" type="button">Print / Save as PDF</button>
   </div>
@@ -15,23 +15,23 @@
   <article class="a4-poster" data-qr-url="{{ poster_url }}">
     <header class="poster-brand">
       <span class="poster-brand-mark">KP</span>
-      <span><strong>KaziPro</strong><small>Ol Kalou &amp; Nyandarua</small></span>
+      <span><strong>KaziPro</strong><small>Service Pros Across Kenya</small></span>
     </header>
-    <p class="poster-tagline">TRUSTED VTC FUNDIS &amp; SERVICES NEAR YOU</p>
-    <h2 class="poster-headline">NEED A TRUSTED FUNDI IN OL KALOU? <span>SCAN TO BOOK</span></h2>
+    <p class="poster-tagline">TRUSTED VTC SERVICE PROS ACROSS KENYA</p>
+    <h2 class="poster-headline">NEED A TRUSTED SERVICE PRO NEAR YOU? <span>SCAN TO BOOK</span></h2>
     <div class="poster-scan-area">
-      <div id="poster-qr" class="poster-qr" role="img" aria-label="QR code to book a fundi on KaziPro">
+      <div id="poster-qr" class="poster-qr" role="img" aria-label="QR code to book a Service Pro on KaziPro">
         <p>Loading secure QR code…</p>
       </div>
       <div class="poster-qr-instructions">
         <span class="poster-scan-icon" aria-hidden="true">⌁</span>
         <strong>Scan with your phone camera</strong>
-        <p>Tell us what you need. We’ll connect you with a local service provider.</p>
+        <p>Tell us what you need and where. We’ll connect you with a verified specialist near you.</p>
         <a href="{{ poster_url }}">{{ poster_url }}</a>
       </div>
     </div>
     <section class="poster-trades">
-      <h3>11 VTC trades. One local connection.</h3>
+      <h3>11 skilled trades. One trusted connection.</h3>
       <div class="poster-trade-grid">
         {% for category in category_catalog %}
         <span>{{ category.name }}</span>
@@ -39,8 +39,8 @@
       </div>
     </section>
     <footer class="poster-footer">
-      <strong>Book a trusted local fundi in minutes.</strong>
-      <span>kazipro.elysee.co.ke · Ol Kalou, Nyandarua County</span>
+      <strong>Book a trusted Service Pro near you in minutes.</strong>
+      <span>kazipro.elysee.co.ke · Across Kenya</span>
     </footer>
   </article>
 </section>

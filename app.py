@@ -268,7 +268,32 @@ TRADE_BY_SLUG = {
     re.sub(r"[^a-z0-9]+", "-", category.lower()).strip("-"): category
     for category in CATEGORIES
 }
-SERVICE_ZONES = [
+TRADE_SEO_LABELS = {
+    "Building & Construction Technology": "building and construction",
+    "Plumbing & Pipe Fitting": "plumbing and pipe fitting",
+    "Electrical & Solar Installation": "electrical and solar installation",
+    "Metalwork, Welding & Fabrication": "welding and metal fabrication",
+    "Carpentry & Joinery": "carpentry and joinery",
+    "Motor Vehicle & Motorcycle Mechanics": "vehicle and motorcycle repair",
+    "Fashion Design & Garment Making": "fashion design and garment making",
+    "Hairdressing & Beauty Therapy": "hairdressing and beauty",
+    "Catering, Bakery & Hospitality": "catering, bakery and hospitality",
+    "ICT, Electronics & Phone Repair": "ICT, electronics and phone repair",
+    "Agribusiness & Farm Support": "agribusiness and farm support",
+}
+KENYA_LOCATIONS = [
+    "Ol Kalou, Nyandarua",
+    "Nyahururu, Laikipia",
+    "Nakuru",
+    "Naivasha, Nakuru",
+    "Nyeri",
+    "Nairobi",
+    "Kiambu",
+    "Eldoret, Uasin Gishu",
+    "Mombasa",
+    "Kisumu",
+]
+LOCAL_SERVICE_ZONES = [
     "Ol Kalou Town",
     "Rurii",
     "Passenga",
@@ -277,26 +302,26 @@ SERVICE_ZONES = [
     "Kaimbaga",
     "Mirangine",
 ]
-SEO_WARD_LIST = ", ".join(SERVICE_ZONES)
+SERVICE_ZONES = LOCAL_SERVICE_ZONES + KENYA_LOCATIONS
 SEO_PAGE_META = {
     "home": (
-        "Book a Trusted Fundi in Ol Kalou & Nyandarua | KaziPro",
-        "Book trusted VTC fundis in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Connect locally today.",
+        "Book a Trusted Service Pro Near You | KaziPro Kenya",
+        "Find a verified Service Pro near you across Kenya, from Nairobi and Mombasa to Nyahururu and Nakuru. Book VTC-trained specialists privately on KaziPro.",
     ),
     "directory": (
-        "Verified VTC Fundis Near You | KaziPro Ol Kalou & Nyandarua",
-        "Browse verified VTC fundis in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Compare local trades.",
+        "Browse Verified Service Pros Across Kenya | KaziPro",
+        "Browse verified Service Pros across Kenya, from Nairobi and Mombasa to Nyahururu, Nakuru, Nyeri, Kisumu and more. Compare VTC-trained specialists by trade.",
     ),
     "track": (
-        "Track Your Fundi Booking | KaziPro Ol Kalou & Nyandarua",
-        "Track your KaziPro booking in Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Check job updates.",
+        "Track Your Service Request Across Kenya | KaziPro",
+        "Track a KaziPro service request anywhere across Kenya. Use your phone and tracking code to see when a verified specialist claims or completes your job.",
     ),
     "promo": (
-        "KaziPro Promo Kit | Ol Kalou & Nyandarua Services",
-        "Share KaziPro across Ol Kalou & Nyandarua: Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine. Promote trusted local skills.",
+        "KaziPro Promo Kit | Service Pros Across Kenya",
+        "Share KaziPro across Kenya with ready-to-post captions, a downloadable flyer and a narrated promo video for customers and skilled Service Pros near you.",
     ),
 }
-AREAS = SERVICE_ZONES + ["Kwa Haraka", "Kasuku", "Boiman", "Silibwet", "Other"]
+AREAS = SERVICE_ZONES + ["Kwa Haraka", "Kasuku", "Boiman", "Silibwet"]
 URGENCIES = ["Emergency (Within 2 Hours)", "Today", "Within 24 Hours", "Flexible"]
 PHONE_RE = re.compile(r"^(?:07|01)\d{8}$")
 LEAD_PRICE_KES = 100
@@ -323,10 +348,10 @@ MARKETING_SOURCE_LABELS = {
     "instagram": "Instagram",
     "other": "Other",
 }
-MARKETING_INTERESTS = ("Need a Fundi", "Register as VTC Fundi")
+MARKETING_INTERESTS = ("Need a Service Pro", "Register as a VTC Service Pro")
 SPONSOR_PLACEMENTS = {
     "home_middle": "Homepage · below services",
-    "directory_top": "Fundi directory · top",
+    "directory_top": "Service Pro directory · top",
     "track_middle": "Job tracker · below form",
     "promo_footer": "Promo page · footer",
 }
@@ -346,7 +371,7 @@ class Lead(db.Model):
     tracking_code = db.Column(db.String(7), nullable=True, unique=True, index=True)
     category = db.Column(db.String(80), nullable=False)
     sub_service = db.Column(db.String(120), nullable=False, default="")
-    area = db.Column(db.String(40), nullable=False)
+    area = db.Column(db.String(120), nullable=False)
     urgency = db.Column(db.String(40), nullable=False)
     description = db.Column(db.String(1200), nullable=False)
     customer_name = db.Column(db.String(80), nullable=False)
@@ -466,7 +491,7 @@ class MarketingLead(db.Model):
     name = db.Column(db.String(80), nullable=False)
     phone = db.Column(db.String(10), nullable=False)
     interest = db.Column(db.String(40), nullable=False)
-    ward = db.Column(db.String(40), nullable=False)
+    ward = db.Column(db.String(120), nullable=False)
     utm_source = db.Column(db.String(40), nullable=False, default="direct", index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
 
@@ -479,7 +504,7 @@ class SponsorAd(db.Model):
     whatsapp_url = db.Column(db.String(512), nullable=False, default="")
     website_url = db.Column(db.String(512), nullable=False, default="")
     badge_text = db.Column(
-        db.String(80), nullable=False, default="Sponsored · Ol Kalou Partner"
+        db.String(80), nullable=False, default="Sponsored · KaziPro Partner"
     )
     placement = db.Column(db.String(24), nullable=False, index=True)
     clicks = db.Column(db.Integer, nullable=False, default=0)
@@ -495,61 +520,47 @@ def build_seo_metadata():
     if request.endpoint == "trade_service_page":
         trade = TRADE_BY_SLUG.get((request.view_args or {}).get("trade_slug", ""))
         if trade:
-            title = f"{trade} in Ol Kalou & Nyandarua — KaziPro"
+            title = f"{trade} Near You Across Kenya | KaziPro"
             description = (
-                f"Find {trade} in Ol Kalou & Nyandarua: {SEO_WARD_LIST}. "
-                "Book with KaziPro."
+                f"Find {TRADE_SEO_LABELS[trade]} specialists near you across Kenya. "
+                "Book trusted VTC-trained local experts in your town or county with KaziPro today."
             )
-            if len(description) > 155:
-                description = (
-                    f"Find {trade} in Ol Kalou & Nyandarua: {SEO_WARD_LIST}. "
-                    "Book now."
-                )
         else:
             title, description = (
-                "Trusted Local Services | KaziPro",
-                "Find trusted VTC fundis serving Ol Kalou & Nyandarua with KaziPro.",
+                "Trusted Service Pros Near You | KaziPro",
+                "Find verified VTC-trained specialists near you across Kenya on KaziPro. Browse services, choose your location and book a trusted Pro today.",
             )
     else:
         title, description = SEO_PAGE_META.get(
             request.endpoint,
             (
-                "KaziPro — Trusted VTC Fundis & Services in Ol Kalou & Nyandarua",
-                "Connect with trusted VTC fundis and local services across Ol Kalou and Nyandarua on KaziPro.",
+                "KaziPro — Trusted VTC Service Pros Across Kenya",
+                "Connect with trusted VTC-trained Service Pros and local specialists across Kenya on KaziPro. Choose your county or town and request a service.",
             ),
         )
 
-    areas_served = [
-        {"@type": "Place", "name": area}
-        for area in SERVICE_ZONES
-    ]
+    areas_served = {"@type": "Country", "name": "Kenya"}
     business_id = f"{site_url}/#localbusiness"
     business = {
         "@type": "LocalBusiness",
         "@id": business_id,
-        "name": "KaziPro — Trusted VTC Fundis & Services",
+        "name": "KaziPro — Trusted VTC Service Pros Across Kenya",
         "description": (
-            "KaziPro connects customers with trusted VTC-trained fundis and local "
-            "service providers in Ol Kalou and Nyandarua County."
+            "KaziPro connects customers with verified VTC-trained Service Pros and "
+            "specialists across Kenya."
         ),
         "url": f"{site_url}/",
         "image": (
             "https://images.unsplash.com/"
             "photo-1504307651254-35680f356dfd?w=900&q=70&fm=webp"
         ),
-        "address": {
-            "@type": "PostalAddress",
-            "addressLocality": "Ol Kalou",
-            "addressRegion": "Nyandarua County",
-            "addressCountry": "KE",
-        },
         "areaServed": areas_served,
     }
     service = {
         "@type": "Service",
         "@id": f"{canonical_url}#service",
-        "name": f"{trade} in Ol Kalou & Nyandarua" if trade else title,
-        "serviceType": trade or "Local VTC fundi booking and connection",
+        "name": f"{trade} near you across Kenya" if trade else title,
+        "serviceType": trade or "VTC-trained Service Pro booking and connection",
         "description": description,
         "url": canonical_url,
         "provider": {"@id": business_id},
@@ -605,6 +616,10 @@ def valid_ad_destination(value):
 
 def valid_kenyan_phone(phone):
     return bool(PHONE_RE.fullmatch(phone or ""))
+
+
+def valid_service_location(location):
+    return bool(re.fullmatch(r"[^\x00-\x1f\x7f]{1,120}", (location or "").strip()))
 
 
 def normalize_tracking_phone(phone):
@@ -736,7 +751,7 @@ def fundi_login_required(view):
     def wrapped(*args, **kwargs):
         if not session.get("fundi_id"):
             if request.path.startswith("/api/"):
-                return jsonify(error="Please log in to your fundi account."), 401
+                return jsonify(error="Please log in to your Service Pro account."), 401
             return redirect(url_for("fundis"))
         return view(*args, **kwargs)
 
@@ -773,7 +788,7 @@ def unlock_lead(fundi, lead, payment=None):
         return False, "This job is no longer open."
     unlocked_count = Unlock.query.filter_by(lead_id=lead.id).count()
     if unlocked_count >= MAX_UNLOCKS_PER_LEAD:
-        return False, "All three fundi spots for this job have been taken."
+        return False, "All three Service Pro spots for this job have been taken."
     db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
     if payment:
         payment.status = "completed"
@@ -886,9 +901,9 @@ def sponsor_ad_click(ad_id):
 @app.get("/manifest.json")
 def web_manifest():
     response = jsonify(
-        name="KaziPro — Ol Kalou & Nyandarua",
+        name="KaziPro — Service Pros Across Kenya",
         short_name="KaziPro",
-        description="Trusted VTC Fundis & Services in Ol Kalou & Nyandarua.",
+        description="Trusted VTC Service Pros and specialists near you across Kenya.",
         id="/",
         start_url="/?source=pwa",
         scope="/",
@@ -947,25 +962,24 @@ def promo():
 
     caption_specs = [
         {
-            "title": "For Ol Kalou Homeowners & Farmers",
+            "title": "For Homeowners, Farmers & Businesses",
             "audience": "WhatsApp groups · Facebook",
             "path": "/",
             "text_template": (
-                "Ol Kalou homeowners and farmers: Need a trusted plumber, electrician, "
-                "welder, mechanic, or rider? Find verified local VTC fundis for home "
-                "repairs, farm projects, transport, and more on KaziPro. Post your job in minutes "
-                "and get connected: {url}"
+                "Need a trusted plumber, electrician, welder, mechanic, or other skilled "
+                "Service Pro near you? KaziPro connects homes, farms, and businesses across "
+                "Kenya with verified VTC-trained specialists. Choose your town, post your "
+                "job in minutes, and get connected: {url}"
             ),
         },
         {
-            "title": "For VTC Graduates & Local Fundis",
-            "audience": "Recruiting local artisans",
+            "title": "For VTC Graduates & Skilled Pros",
+            "audience": "Recruiting service professionals",
             "path": "/fundis",
             "text_template": (
-                "Are you a VTC graduate or skilled fundi in Ol Kalou? Join KaziPro "
-                "to showcase your trade and reach nearby customers. "
-                "Graduates from Ol Kalou VTC, Rurii VTC, Kaimbaga VTC, and beyond are "
-                "welcome. New fundis can get 2 free trial credits after verification. "
+                "Are you a VTC graduate or skilled Service Pro in Kenya? Join KaziPro "
+                "to showcase your trade, service areas, and credentials to nearby customers. "
+                "Verified new Pros can get 2 free trial credits to explore real leads. "
                 "Create your profile: {url}"
             ),
         },
@@ -974,9 +988,9 @@ def promo():
             "audience": "Short-form social post",
             "path": "/",
             "text_template": (
-                "KaziPro: Ol Kalou, your next trusted fundi is a few taps away! Find local "
-                "plumbers, electricians, welders, mechanics and more. Book in minutes: "
-                "{url} #OlKalou #Nyandarua #VTCKenya #SupportLocalFundis"
+                "KaziPro: your next trusted Service Pro is near you! Find VTC-trained "
+                "plumbers, electricians, welders, mechanics and more across Kenya. Book "
+                "in minutes: {url} #KaziPro #AcrossKenya #VTCKenya #SupportLocalPros"
             ),
         },
     ]
@@ -1013,11 +1027,11 @@ def promo():
                 "Agribusiness",
             ],
             "areas": [
-                "Ol Kalou Town",
-                "Rurii",
-                "Passenga",
-                "Gichungo",
-                "Captain",
+                "Ol Kalou · Nyandarua",
+                "Nyahururu · Laikipia",
+                "Nakuru · Nakuru",
+                "Nairobi · Nairobi",
+                "Mombasa · Mombasa",
             ],
         },
         sponsor_ads=active_sponsor_ads("promo_footer"),
@@ -1026,26 +1040,28 @@ def promo():
 
 PROMO_VOICEOVER_SCRIPTS = {
     15: (
-        "Need a trusted fundi in Ol Kalou? Connect with verified VTC plumbers, "
-        "electricians, welders, and mechanics in minutes on KaziPro. Visit "
-        "kazipro.elysee.co.ke today!"
+        "Need a trusted Service Pro near you? Connect with verified VTC technicians, "
+        "plumbers, electricians, welders, and mechanics across Kenya in minutes on "
+        "KaziPro. Book fast and safely at kazipro.elysee.co.ke today!"
     ),
     30: (
-        "Looking for a reliable fundi in Ol Kalou or Nyandarua? KaziPro connects "
-        "you directly with verified VTC-trained artisans across eleven trades—from "
-        "plumbing and solar to welding and auto repair. Choose your ward, submit "
-        "your job privately, and get connected fast. Fundis can also register and "
-        "unlock leads via M-Pesa Paybill 522522. Visit kazipro.elysee.co.ke today!"
+        "Looking for a reliable specialist near you? KaziPro connects homeowners, "
+        "farms, and businesses across Kenya directly with verified VTC-trained Service "
+        "Pros across eleven skilled trades—from plumbing and solar installation to "
+        "welding, carpentry, and auto repair. Choose your service, select your location, "
+        "and submit your job with your number kept private. Skilled Pros can also "
+        "register and unlock real leads via M-Pesa Paybill 522522. Visit "
+        "kazipro.elysee.co.ke today!"
     ),
     45: (
-        "Welcome to KaziPro—Ol Kalou and Nyandarua's trusted local service "
-        "marketplace. Whether you need a plumber in Ol Kalou Town, a solar "
-        "technician in Rurii, or a welder in Passenga, simply pick your trade, "
-        "select your ward, and submit your request with your phone number kept "
-        "private. Verified VTC fundis review incoming jobs on the Fundi Portal "
-        "and unlock customer contacts easily via M-Pesa Paybill 522522, Account "
-        "7971204. Install the KaziPro web app or book your fundi now at "
-        "kazipro.elysee.co.ke!"
+        "Welcome to KaziPro—Kenya's trusted marketplace for verified local Service "
+        "Pros. Whether you need an urgent plumber, a certified solar technician, a "
+        "metal fabricator, or a vehicle mechanic near you, simply pick your service "
+        "category, choose your county or town, and post your job in seconds with your "
+        "phone number kept private. Verified VTC specialists review incoming requests "
+        "on the Pro Portal and unlock customer contacts easily via M-Pesa Paybill "
+        "522522, Account 7971204. Install the KaziPro web app or book a Pro near you "
+        "now at kazipro.elysee.co.ke!"
     ),
 }
 
@@ -1100,7 +1116,7 @@ def promo_voiceover():
         return jsonify(error="Choose a voiceover duration of 15, 30, or 45 seconds."), 400
 
     cache_path = os.path.join(
-        tempfile.gettempdir(), f"kazipro-promo-voiceover-v1-{duration}.mp3"
+        tempfile.gettempdir(), f"kazipro-promo-voiceover-v2-{duration}.mp3"
     )
     if not os.path.isfile(cache_path) or os.path.getsize(cache_path) == 0:
         temporary_path = f"{cache_path}.{uuid.uuid4().hex}.tmp"
@@ -1142,10 +1158,10 @@ def book():
     if (
         category not in CATEGORY_BY_NAME
         or sub_service not in CATEGORY_BY_NAME[category]["sub_services"]
-        or area not in AREAS
+        or not valid_service_location(area)
         or urgency not in URGENCIES
     ):
-        flash("Choose a trade, specific service, area, and urgency from the options provided.", "error")
+        flash("Choose a trade, specific service, location, and urgency.", "error")
         return redirect(url_for("home"))
     if not name or len(name) > 80 or len(description) < 10 or len(description) > 1200:
         flash("Add your name and a job description between 10 and 1,200 characters.", "error")
@@ -1181,8 +1197,8 @@ def capture_marketing_lead():
     if not name or len(name) > 80 or not valid_kenyan_phone(phone):
         flash("Enter your name and a valid 07/01 Kenyan phone number.", "error")
         return redirect(url_for("home") + "#callback")
-    if interest not in MARKETING_INTERESTS or ward not in AREAS:
-        flash("Choose an interest and Ol Kalou area from the options provided.", "error")
+    if interest not in MARKETING_INTERESTS or not valid_service_location(ward):
+        flash("Choose an interest and enter a valid county, town, or ward.", "error")
         return redirect(url_for("home") + "#callback")
 
     db.session.add(
@@ -1228,7 +1244,7 @@ def track():
             if lead.status == "completed":
                 status_label = "Completed"
             elif assigned_fundi:
-                status_label = "Unlocked by Verified Fundi"
+                status_label = "Unlocked by Verified Service Pro"
             else:
                 status_label = "Submitted"
 
@@ -1322,15 +1338,14 @@ def fundis():
     paybill_leads = []
     if fundi:
         trades = ", ".join(fundi.trades) or "local"
-        credentials = fundi.credential_label or "Ol Kalou service provider"
+        credentials = fundi.credential_label or "VTC-trained service professional"
         profile_url = (
             f"{request.host_url.rstrip('/')}"
             f"{url_for('public_fundi_profile', fundi_id=fundi.id)}"
         )
         share_message = (
-            f"Habari! Need a trusted & VTC-trained {trades} fundi in Ol Kalou "
-            "(Town, Rurii, Passenga, Gichungo & Captain)? "
-            f"I am {fundi.fundi_name or 'your local fundi'} ({credentials}). "
+            f"Habari! Need a trusted, VTC-trained {trades} Service Pro near you? "
+            f"I am {fundi.fundi_name or 'your local Service Pro'} ({credentials}). "
             "Quality work, fair rates, and fast response. Book me directly on KaziPro "
             f"here: {profile_url}"
         )
@@ -1339,8 +1354,8 @@ def fundis():
             f"{url_for('fundis', referral_code=fundi.referral_code)}"
         )
         referral_message = (
-            f"Habari! I am {fundi.fundi_name or 'a local fundi'}, a VTC-trained "
-            f"{trades} fundi in Ol Kalou. Join the KaziPro local network and enter my referral "
+            f"Habari! I am {fundi.fundi_name or 'a local Service Pro'}, a VTC-trained "
+            f"{trades} specialist in Kenya. Join KaziPro and enter my referral "
             f"code {fundi.referral_code} when you register. I receive one free lead "
             f"credit after your profile is verified. Sign up here: {referral_url}"
         )
@@ -1476,7 +1491,7 @@ def update_fundi_profile():
     fundi.institution = institution
     fundi.zones = zones
     db.session.commit()
-    flash("Your public fundi profile has been updated.", "success")
+    flash("Your public Service Pro profile has been updated.", "success")
     return redirect(url_for("fundis"))
 
 
@@ -1581,7 +1596,7 @@ def api_unlock(lead_id):
     if Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
         return jsonify(error="This customer is already unlocked."), 409
     if lead.status != "open" or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
-        return jsonify(error="This job is closed or all fundi spots have been taken."), 409
+        return jsonify(error="This job is closed or all Service Pro spots have been taken."), 409
 
     fundi.credits -= 1
     success, message = unlock_lead(fundi, lead)
@@ -1605,7 +1620,7 @@ def stk_push():
     if Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
         return jsonify(error="This customer is already unlocked."), 409
     if lead.status != "open" or Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
-        return jsonify(error="This job is closed or all fundi spots have been taken."), 409
+        return jsonify(error="This job is closed or all Service Pro spots have been taken."), 409
     mpesa_phone = str(data.get("mpesa_phone", "")).strip()
     simulate = data.get("simulate") is True
     if not simulate and not valid_kenyan_phone(mpesa_phone):
@@ -1642,7 +1657,7 @@ def stk_push():
         "amount": LEAD_PRICE_KES,
         "phone_number": normalize_phone(mpesa_phone),
         "api_ref": payment.reference,
-        "comment": f"Ol Kalou lead {lead.reference}",
+        "comment": f"KaziPro lead {lead.reference}",
         "callback_url": callback_url,
     }
     try:
@@ -1923,7 +1938,7 @@ def admin_sponsor_create():
             phone=phone,
             whatsapp_url=whatsapp_url,
             website_url=website_url,
-            badge_text=badge_text or "Sponsored · Ol Kalou Partner",
+            badge_text=badge_text or "Sponsored · KaziPro Partner",
             placement=placement,
         )
     )
@@ -2055,13 +2070,13 @@ def admin_paybill_payment(payment_id, action):
     if payment.lead_id:
         lead = db.session.get(Lead, payment.lead_id)
         if not fundi.verified:
-            result_message += " The fundi is not verified yet, so the selected job was not unlocked; credits remain available."
+            result_message += " The Service Pro is not verified yet, so the selected job was not unlocked; credits remain available."
         elif not lead or lead.status != "open":
-            result_message += " The selected job is no longer open; the credits remain on the fundi account."
+            result_message += " The selected job is no longer open; the credits remain on the Service Pro account."
         elif Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first():
-            result_message += " The fundi already has this contact; all purchased credits remain on the account."
+            result_message += " The Service Pro already has this contact; all purchased credits remain on the account."
         elif Unlock.query.filter_by(lead_id=lead.id).count() >= MAX_UNLOCKS_PER_LEAD:
-            result_message += " All spots for the selected job are taken; the credits remain on the fundi account."
+            result_message += " All spots for the selected job are taken; the credits remain on the Service Pro account."
         else:
             fundi.credits -= 1
             db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
@@ -2121,13 +2136,13 @@ def admin_verify_fundi(fundi_id):
     fundi.verified = verified
     db.session.commit()
     if not verified:
-        message = "Fundi verification removed."
+        message = "Service Pro verification removed."
     else:
-        message = "Fundi verified."
+        message = "Service Pro verified."
         if granted_trial_credits:
             message += " 2 trial credits granted."
         if granted_referral_credit:
-            message += " The referring fundi received 1 bonus credit."
+            message += " The referring Service Pro received 1 bonus credit."
     flash(message, "success")
     return redirect(url_for("admin") + "#fundis")
 
@@ -2179,6 +2194,17 @@ def migrate_schema():
                 if name not in existing_columns:
                     connection.exec_driver_sql(
                         f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+                    )
+        if db.engine.dialect.name == "postgresql":
+            for table, column in (("lead", "area"), ("marketing_lead", "ward")):
+                existing = next(
+                    item
+                    for item in inspect(connection).get_columns(table)
+                    if item["name"] == column
+                )
+                if getattr(existing["type"], "length", None) != 120:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE {table} ALTER COLUMN {column} TYPE VARCHAR(120)"
                     )
         connection.exec_driver_sql(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_lead_tracking_code "
@@ -2324,7 +2350,7 @@ def seed_database():
                     "via WhatsApp or Paybill 522522, Account 7971204."
                 ),
                 whatsapp_url=f"https://wa.me/?{sponsor_message}",
-                badge_text="Sponsored · Ol Kalou Partner",
+                badge_text="Sponsored · KaziPro Partner",
                 placement="home_middle",
                 is_active=True,
             )

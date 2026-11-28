@@ -45,12 +45,12 @@
     <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
       <a class="brand" href="{{ url_for('home') }}" aria-label="KaziPro home">
         <span class="brand-mark">KP</span>
-        <span><strong>KaziPro</strong><small>Ol Kalou &amp; Nyandarua</small></span>
+        <span><strong>KaziPro</strong><small>Service Pros Across Kenya</small></span>
       </a>
       <div class="site-nav-links flex items-center gap-2 text-sm font-semibold sm:gap-4">
-        <a class="nav-link" href="{{ url_for('directory') }}">Browse Fundis</a>
+        <a class="nav-link" href="{{ url_for('directory') }}">Browse Pros</a>
         <a class="nav-link" href="{{ url_for('track') }}">Track Job</a>
-        <a class="nav-link" href="{{ url_for('fundis') }}">For fundis</a>
+        <a class="nav-link" href="{{ url_for('fundis') }}">For Pros</a>
         <a class="nav-admin" href="{{ url_for('admin') }}">Admin</a>
         <button id="install-app-header" class="install-app-button" type="button" hidden>Install App</button>
       </div>
@@ -70,10 +70,10 @@
   </main>
   <footer class="site-footer">
     <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
-      <span>Trusted VTC Fundis &amp; Services in Ol Kalou &amp; Nyandarua.</span>
+      <span>Trusted VTC Service Pros and specialists near you across Kenya.</span>
       <div class="flex flex-wrap gap-4">
         <a href="{{ url_for('home') }}">Browse local services</a>
-        <a href="{{ url_for('directory') }}">Browse Fundis</a>
+        <a href="{{ url_for('directory') }}">Browse Pros</a>
         <a href="{{ url_for('track') }}">Track Job</a>
         <a href="{{ url_for('promo') }}">Share &amp; Promote</a>
         <a href="{{ url_for('qr_poster') }}">Print QR Poster</a>

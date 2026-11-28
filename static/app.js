@@ -389,17 +389,17 @@
       context.font = "800 72px Arial, sans-serif";
       context.fillText("KaziPro", 540, 232);
       context.font = "800 27px Arial, sans-serif";
-      context.fillText("OL KALOU & NYANDARUA", 540, 284);
+      context.fillText("SERVICE PROS ACROSS KENYA", 540, 284);
       context.fillStyle = "#f5d68e";
       context.font = "700 25px Arial, sans-serif";
-      context.fillText("TRUSTED VTC FUNDIS & SERVICES", 540, 342);
+      context.fillText("VERIFIED VTC SERVICE PROS", 540, 342);
 
       context.fillStyle = "#203d30";
       context.font = "800 37px Arial, sans-serif";
       context.fillText("Skilled hands. Work done with care.", 540, 476);
       context.fillStyle = "#69776e";
       context.font = "500 27px Arial, sans-serif";
-      context.fillText("Get connected with a local professional in minutes.", 540, 526);
+      context.fillText("Get connected with a trusted specialist near you.", 540, 526);
 
       context.fillStyle = "#e8f3eb";
       context.fillRect(100, 570, 880, 165);
@@ -410,7 +410,7 @@
 
       context.fillStyle = "#6d7b72";
       context.font = "600 25px Arial, sans-serif";
-      context.fillText("Post a job or join the local fundi network", 540, 795);
+      context.fillText("Post a job or join the Service Pro network", 540, 795);
       context.fillStyle = "#084d38";
       context.fillRect(0, 835, 1080, 245);
       context.fillStyle = "#ffffff";
@@ -421,7 +421,7 @@
       context.fillText(domain, 540, 976);
       context.fillStyle = "#d9e8dd";
       context.font = "600 23px Arial, sans-serif";
-      context.fillText("OL KALOU  ·  NYANDARUA", 540, 1024);
+      context.fillText("ACROSS KENYA  ·  NEAR YOU", 540, 1024);
     };
 
     drawFlyer();

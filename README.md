@@ -1,8 +1,8 @@
 # KaziPro
 
-**Trusted VTC Fundis & Services in Ol Kalou & Nyandarua**
+**Trusted VTC Service Pros & Specialists Across Kenya**
 
-A mobile-first service marketplace connecting customers with VTC-trained fundis and local providers in Ol Kalou. The public site is [https://kazipro.elysee.co.ke](https://kazipro.elysee.co.ke). Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
+A mobile-first service marketplace connecting customers with verified VTC-trained Service Pros near them across Kenya. Choose a suggested county or town, or enter a specific location. The public site is [https://kazipro.elysee.co.ke](https://kazipro.elysee.co.ke). Built with Flask, SQLAlchemy, SQLite/PostgreSQL, responsive templates, vanilla JavaScript, and Tailwind CSS via CDN.
 
 ## Local setup
 
@@ -17,15 +17,15 @@ python app.py
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To run with the production WSGI server locally instead, use `venv/bin/gunicorn --bind 127.0.0.1:5000 app:app`.
 
-The app creates `olkalou.db`, applies additive schema updates to existing local databases, and seeds six realistic example jobs plus the sample verified fundi on startup when records are missing. Seed records are updated by stable references and are not duplicated on restarts; existing customer data is not deleted.
+The app creates `olkalou.db`, applies schema updates to existing local databases, and seeds six example jobs plus a sample verified Service Pro on startup when records are missing. Seed records are updated by stable references and are not duplicated on restarts; existing customer data is not deleted.
 
-- Sample fundi portal: [http://127.0.0.1:5000/fundis](http://127.0.0.1:5000/fundis)
-- Fundi phone: `0700000000`
-- Fundi PIN: `1234`
+- Sample Service Pro portal: [http://127.0.0.1:5000/fundis](http://127.0.0.1:5000/fundis)
+- Service Pro phone: `0700000000`
+- Service Pro PIN: `1234`
 - Admin dashboard: [http://127.0.0.1:5000/admin](http://127.0.0.1:5000/admin)
 - Local admin password: `admin1234`
 
-Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The fundi and admin sign-in pages include one-click demo login buttons. The sample fundi starts with two trial credits; use the **Simulate M-Pesa Payment (Test Mode)** button for further test unlocks without charging money. The default demo admin view is read-only and masks customer numbers. New accounts receive two credits after admin verification.
+Local `.env` uses `DEMO_MODE=true` and `INTASEND_TEST_MODE=true`. The Service Pro and admin sign-in pages include one-click demo login buttons. The sample Service Pro starts with two trial credits; use the **Simulate M-Pesa Payment (Test Mode)** button for further test unlocks without charging money. The default demo admin view is read-only and masks customer numbers. New accounts receive two credits after admin verification.
 
 The customer landing page uses one responsive Unsplash WebP hero and four small WebP trade thumbnails loaded remotely; the eleven service-category icons remain inline SVG. No photos or front-end framework files are bundled in the project. SQLAlchemy, Flask-WTF, and Psycopg 3's binary PostgreSQL driver support database access, CSRF protection, and Render PostgreSQL deployments.
 
@@ -53,23 +53,23 @@ Customers can choose a trade and a specific service from an 11-category catalog 
 - ICT, Electronics & Phone Repair
 - Agribusiness & Farm Support
 
-Fundi profiles support multiple trades, NITA/VTC credentials and institutions, and Ol Kalou service zones. Verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
+Service Pro profiles support multiple trades, NITA/VTC credentials and institutions, and service areas across Kenya. Verified providers get a public profile with call/WhatsApp actions and a pre-written WhatsApp/SMS promotion message. Customer phone numbers remain masked until a provider unlocks the lead with a trial credit or verified M-Pesa payment.
 
-The public `/directory` lists verified fundis with trade and ward filters, credentials, completed-job counts, and a request link that preselects a trade on the booking form. After booking, customers receive a short `OK-####` tracking code they can use with their phone number at `/track` to check submission, verified-fundi connection, or completion status. Fundis have a unique referral code to share; an inviter gets one credit only after the new provider is verified.
+The public `/directory` lists verified Service Pros with trade and location filters, credentials, completed-job counts, and a request link that preselects a trade on the booking form. After booking, customers receive a short `OK-####` tracking code they can use with their phone number at `/track` to check submission, Service Pro connection, or completion status. Service Pros have a unique referral code to share; an inviter gets one credit only after the new provider is verified.
 
 The admin dashboard includes provider verification and lead management, summary cards, and an indicative local trade-demand breakdown. The displayed percentages are static example analytics, not calculated from live lead volume.
 
 ## Social promotion
 
-The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for three ready-to-copy local captions, tagged WhatsApp/Facebook/X share links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 VTC trades, private fundi lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://kazipro.elysee.co.ke`.
+The shared page layout includes Open Graph and Twitter Card metadata with the compressed hero image. Visit `/promo` for ready-to-share nationwide captions, tagged WhatsApp/Facebook/X links, a 1080 × 1080 PNG flyer, and a 1080 × 1920 animated promo video in 15-, 30-, or 45-second lengths. Its five animated scenes showcase customer booking and all 11 VTC trades, private Service Pro lead unlocks with Paybill, admin analytics, PWA installability, and the booking call to action. Choose Kenyan-English voiceover with soft music, voiceover only, or mute; narration uses the Kenyan neural voice with text-to-speech and silent fallbacks. The flyer and video are rendered locally with Canvas; video recording uses the browser's `MediaRecorder` API (MP4 when supported, otherwise WebM), with no bundled video or external JS libraries. The promo copy and graphics use `PUBLIC_SITE_URL`, which defaults to `https://kazipro.elysee.co.ke`.
 
 ## Local SEO and QR poster
 
-`/robots.txt` allows crawlers and points to the generated `/sitemap.xml`, which lists the public marketplace pages and all 11 `/services/<trade_slug>` landing pages. Each trade page has a localized title and description, LocalBusiness JSON-LD for Ol Kalou and Nyandarua, and a booking link preselecting that trade. `/poster` renders a print-ready A4 community poster; its QR code is generated as a client-side SVG and tracks scans with `utm_source=poster_qr`. Use **Print / Save as PDF** to print it or save a PDF from the browser.
+`/robots.txt` allows crawlers and points to the generated `/sitemap.xml`, which lists the public marketplace pages and all 11 `/services/<trade_slug>` landing pages. Each trade page has a trade-specific title and description, LocalBusiness JSON-LD serving Kenya, and a booking link preselecting that trade. `/poster` renders a print-ready A4 community poster; its QR code is generated as a client-side SVG and tracks scans with `utm_source=poster_qr`. Use **Print / Save as PDF** to print it or save a PDF from the browser.
 
 ## PWA and marketing analytics
 
-The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, fundi, API, and other dynamic/private pages are never cached.
+The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, Service Pro, API, and other dynamic/private pages are never cached.
 
 Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
@@ -77,7 +77,7 @@ Authentication and public submission endpoints are rate-limited per client IP. T
 
 ## Local sponsors and advertising
 
-Admin users with management actions enabled can add, pause, or remove local sponsor banners and review each banner’s tracked clicks from the **Ads & Local Sponsors** dashboard section. Banners can appear on the home page, fundi directory, job tracker, and promo page. New deployments create the `sponsor_ad` table automatically without changing existing records. Sponsor destination links must use HTTPS.
+Admin users with management actions enabled can add, pause, or remove local sponsor banners and review each banner’s tracked clicks from the **Ads & Local Sponsors** dashboard section. Banners can appear on the home page, Service Pro directory, job tracker, and promo page. New deployments create the `sponsor_ad` table automatically without changing existing records. Sponsor destination links must use HTTPS.
 
 Optional ad network settings are `ADSENSE_CLIENT_ID` (for example `ca-pub-1234567890123456`) and `ADSENSE_SLOT_ID` for responsive AdSense slots, or `CUSTOM_AD_SCRIPT` for a trusted provider snippet such as Adsterra. Configure these only in the private Render environment settings; `CUSTOM_AD_SCRIPT` is inserted as executable markup. The app does not load third-party ad code when these values are blank. See `/privacy` for the data, cookie, and third-party advertising disclosures.
 
@@ -87,9 +87,9 @@ To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=f
 
 ## Manual M-Pesa Paybill
 
-Fundis can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the fundi portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. A fundi may optionally attach an available job; after approval, one purchased credit unlocks that job if the fundi is verified and a spot remains. Any unused credits stay in the fundi's balance.
+Service Pros can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the Service Pro portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. A Service Pro may optionally attach an available job; after approval, one purchased credit unlocks that job if the profile is verified and a spot remains. Any unused credits stay in the account balance.
 
-Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the fundi's submission.
+Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the Service Pro's submission.
 
 Configure this callback URL in your IntaSend integration:
 

@@ -5,7 +5,7 @@
 {% if not is_admin %}
   <div class="booking-card mx-auto max-w-md">
     <p class="section-kicker">ADMIN ACCESS</p><h1 class="page-title text-3xl">Sign in to manage</h1>
-    <p class="muted mb-5 mt-2 text-sm">Review customer requests, VTC providers and activity across Ol Kalou.</p>
+    <p class="muted mb-5 mt-2 text-sm">Review customer requests, VTC providers and marketplace activity across Kenya.</p>
     <form id="admin-login-form" method="post" class="space-y-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="demo_login" value="false">
@@ -17,7 +17,7 @@
   </div>
 {% else %}
   <div class="flex items-end justify-between gap-4">
-    <div><p class="section-kicker">OL KALOU OPERATIONS</p><h1 class="page-title mt-1">Admin dashboard</h1></div>
+    <div><p class="section-kicker">KENYA OPERATIONS</p><h1 class="page-title mt-1">Admin dashboard</h1></div>
     <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="logout"><button class="button button-light" type="submit">Log out</button></form>
   </div>
   {% if is_demo_admin or not allow_admin_actions %}<div class="notice demo-mode-banner mt-5">Read-only dashboard. Customer numbers are masked and management actions are disabled.</div>
@@ -34,7 +34,7 @@
     </div>
     <div class="table-wrap mt-4">
       <table class="paybill-admin-table">
-        <thead><tr><th>M-Pesa code</th><th>Fundi</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Review</th></tr></thead>
+        <thead><tr><th>M-Pesa code</th><th>Service Pro</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Review</th></tr></thead>
         <tbody>
         {% for payment in pending_paybill_payments %}
           <tr>
@@ -46,7 +46,7 @@
             <td class="actions-cell paybill-review-actions">
               <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='approve') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="table-action" type="submit">Approve &amp; Credit Fundi</button>
+                <button class="table-action" type="submit">Approve &amp; Credit Service Pro</button>
               </form>
               <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='reject') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -66,15 +66,15 @@
 
   <div class="admin-kpis mt-7">
     <article class="stat-card trade-stat"><span>VTC trades active</span><strong>{{ stats.trades }}</strong><small>Local skill categories</small></article>
-    <article class="stat-card"><span>Registered fundis</span><strong>{{ stats.fundis }}</strong><small>Provider accounts</small></article>
-    <article class="stat-card"><span>Verified fundis</span><strong>{{ stats.verified_fundis }}</strong><small>Approved providers</small></article>
+    <article class="stat-card"><span>Registered Service Pros</span><strong>{{ stats.fundis }}</strong><small>Provider accounts</small></article>
+    <article class="stat-card"><span>Verified Service Pros</span><strong>{{ stats.verified_fundis }}</strong><small>Approved providers</small></article>
     <article class="stat-card"><span>Total leads</span><strong>{{ stats.leads }}</strong><small>Customer requests</small></article>
     <article class="stat-card"><span>Unlocked leads</span><strong>{{ stats.unlocks }}</strong><small>Provider connections</small></article>
     <article class="stat-card revenue-stat"><span>Total revenue</span><strong>KES {{ "{:,}".format(stats.revenue) }}</strong><small>Excludes simulated tests</small></article>
   </div>
 
   <section class="analytics-card mt-7">
-    <div class="section-title-row"><div><p class="section-kicker">LOCAL DEMAND SNAPSHOT</p><h2 class="section-title">Top requested VTC trades</h2></div><span class="analytics-note">Indicative Ol Kalou mix</span></div>
+    <div class="section-title-row"><div><p class="section-kicker">NATIONWIDE DEMAND SNAPSHOT</p><h2 class="section-title">Top requested VTC trades</h2></div><span class="analytics-note">Indicative Kenya market mix</span></div>
     <div class="demand-bars">
       {% for trade, percent in top_requested_trades %}
       <div class="demand-row">
@@ -91,7 +91,7 @@
       <a class="button button-outline" href="{{ url_for('export_leads_csv') }}">Export leads CSV</a>
     </div>
     <div class="admin-kpis marketing-kpis mt-4">
-      <article class="stat-card"><span>Total link clicks</span><strong>{{ marketing_stats.clicks }}</strong><small>Visits to home, fundis and promo</small></article>
+      <article class="stat-card"><span>Total link clicks</span><strong>{{ marketing_stats.clicks }}</strong><small>Visits to home, Service Pro portal and promo</small></article>
       <article class="stat-card"><span>Unique visitors</span><strong>{{ marketing_stats.unique_visitors }}</strong><small>Daily hashed IDs; repeat days count again</small></article>
       <article class="stat-card"><span>PWA app installs</span><strong>{{ marketing_stats.installs }}</strong><small>Install events recorded</small></article>
       <article class="stat-card"><span>Captured marketing leads</span><strong>{{ marketing_stats.leads }}</strong><small>Callback requests</small></article>
@@ -122,10 +122,10 @@
     <form class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="field-label">Business name
-        <input name="business_name" maxlength="120" required placeholder="e.g. Ol Kalou Hardware">
+        <input name="business_name" maxlength="120" required placeholder="e.g. Nairobi Hardware">
       </label>
       <label class="field-label">Banner tagline
-        <input name="tagline" maxlength="240" required placeholder="Quality mabati, cement &amp; plumbing pipes in Ol Kalou Town">
+        <input name="tagline" maxlength="240" required placeholder="Quality mabati, cement &amp; plumbing supplies">
       </label>
       <label class="field-label">Kenyan phone (optional)
         <input name="phone" type="tel" inputmode="numeric" pattern="(07|01)[0-9]{8}" maxlength="10" placeholder="0712 345 678">
@@ -142,10 +142,10 @@
         </select>
       </label>
       <label class="field-label">Badge (optional)
-        <input name="badge_text" maxlength="80" placeholder="Sponsored · Ol Kalou Partner">
+        <input name="badge_text" maxlength="80" placeholder="Sponsored · KaziPro Partner">
       </label>
       <button class="button button-primary sponsor-submit" type="submit">Add sponsor banner</button>
-      <p class="field-hint">Use HTTPS links. If a valid phone is entered without a WhatsApp URL, KaziPro creates the WhatsApp link automatically.</p>
+      <p class="field-hint">Use HTTPS links. If a valid Kenyan phone is entered without a WhatsApp URL, KaziPro creates the WhatsApp link automatically.</p>
     </form>
     {% endif %}
     <div class="table-wrap mt-5">
@@ -179,7 +179,7 @@
     </div>
   </section>
 
-  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Fundi profiles <span>{{ fundis|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Service Pro profiles <span>{{ fundis|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
   <section id="leads" class="admin-section scroll-mt-5">
     <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
     <div class="table-wrap mt-4">
@@ -210,9 +210,9 @@
   </section>
 
   <section id="fundis" class="admin-section mt-10 scroll-mt-5">
-    <div class="section-title-row"><div><p class="section-kicker">VTC &amp; LOCAL PROVIDERS</p><h2 class="section-title">Fundi profiles</h2></div></div>
+    <div class="section-title-row"><div><p class="section-kicker">VTC &amp; SERVICE PROFESSIONALS</p><h2 class="section-title">Service Pro profiles</h2></div></div>
     <div class="table-wrap mt-4">
-      <table><thead><tr><th>Fundi</th><th>Trades &amp; credentials</th><th>Service zones</th><th>Credits</th><th>Verification</th><th>Bonus</th></tr></thead>
+      <table><thead><tr><th>Service Pro</th><th>Trades &amp; credentials</th><th>Service areas</th><th>Credits</th><th>Verification</th><th>Bonus</th></tr></thead>
       <tbody>
       {% for fundi in fundis %}
         <tr>
@@ -233,7 +233,7 @@
             <button class="table-action" type="submit">Add</button>
           </form>{% endif %}</td>
         </tr>
-      {% else %}<tr><td colspan="6" class="empty-cell">No fundis registered yet.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="6" class="empty-cell">No Service Pros registered yet.</td></tr>{% endfor %}
       </tbody></table>
     </div>
   </section>

@@ -114,7 +114,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                 "csrf_token": token,
                 "category": "Plumbing & Pipe Fitting",
                 "sub_service": "Pipe Repairs & Leaks",
-                "area": "Rurii",
+                "area": "Kahawa Sukari, Kiambu",
                 "urgency": "Today",
                 "description": "A pipe under the sink is leaking and needs repair.",
                 "name": "Wanjiku Njeri",
@@ -124,6 +124,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(booking.status_code, 302)
         confirmation = client.get(booking.headers["Location"])
         self.assertEqual(confirmation.status_code, 200)
+        self.assertIn(b"Kahawa Sukari, Kiambu", confirmation.data)
         match = re.search(rb"OK-\d{4}", confirmation.data)
         self.assertIsNotNone(match)
         tracking_code = match.group().decode()
@@ -157,7 +158,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             "/track",
             data={"csrf_token": token, "phone": "0712345678", "tracking_code": tracking_code},
         )
-        self.assertIn(b"Unlocked by Verified Fundi", unlocked.data)
+        self.assertIn(b"Unlocked by Verified Service Pro", unlocked.data)
         self.assertIn(b"Peter Maina", unlocked.data)
         self.assertIn(b"NITA Grade II", unlocked.data)
 
@@ -400,7 +401,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         admin_token, dashboard = self.csrf_token(admin_client, "/admin")
         self.assertIn(b"Pending M-Pesa Paybill Confirmations", dashboard)
-        self.assertIn(b"Approve &amp; Credit Fundi", dashboard)
+        self.assertIn(b"Approve &amp; Credit Service Pro", dashboard)
         self.assertEqual(
             admin_client.post(
                 f"/admin/paybill/{payment_ids['SL89K2M1P0']}/approve"
@@ -452,7 +453,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(manifest_response.status_code, 200)
         self.assertEqual(manifest_response.mimetype, "application/manifest+json")
         manifest = manifest_response.get_json()
-        self.assertEqual(manifest["name"], "KaziPro — Ol Kalou & Nyandarua")
+        self.assertEqual(manifest["name"], "KaziPro — Service Pros Across Kenya")
         self.assertEqual(manifest["short_name"], "KaziPro")
         self.assertEqual(manifest["start_url"], "/?source=pwa")
         self.assertEqual(
@@ -536,8 +537,8 @@ class PaybillWorkflowTests(unittest.TestCase):
             "csrf_token": token,
             "name": "Wanjiku Njeri",
             "phone": "0712345678",
-            "interest": "Need a Fundi",
-            "ward": "Ol Kalou Town",
+            "interest": "Need a Service Pro",
+            "ward": "Kahawa Sukari, Kiambu",
             "utm_source": "whatsapp",
         }
         invalid = dict(callback_data, phone="12345")
@@ -553,7 +554,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             self.assertEqual(lead.name, "Wanjiku Njeri")
             self.assertEqual(lead.phone, "0712345678")
             self.assertEqual(lead.utm_source, "whatsapp")
-            self.assertEqual(lead.ward, "Ol Kalou Town")
+            self.assertEqual(lead.ward, "Kahawa Sukari, Kiambu")
 
     def test_admin_analytics_and_demo_masked_csv_export(self):
         with app.app_context():
@@ -561,7 +562,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                 MarketingLead(
                     name="=2+2",
                     phone="0712345678",
-                    interest="Need a Fundi",
+                    interest="Need a Service Pro",
                     ward="Rurii",
                     utm_source="facebook",
                 )
@@ -612,7 +613,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             response.data,
         )
         self.assertIn(
-            b'content="KaziPro Promo Kit | Ol Kalou &amp; Nyandarua Services"',
+            b'content="KaziPro Promo Kit | Service Pros Across Kenya"',
             response.data,
         )
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
@@ -653,7 +654,13 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             config["areas"],
-            ["Ol Kalou Town", "Rurii", "Passenga", "Gichungo", "Captain"],
+            [
+                "Ol Kalou · Nyandarua",
+                "Nyahururu · Laikipia",
+                "Nakuru · Nakuru",
+                "Nairobi · Nairobi",
+                "Mombasa · Mombasa",
+            ],
         )
 
     def test_promo_voiceover_endpoint_validates_duration_and_caches_mp3(self):
@@ -921,7 +928,7 @@ class PaybillWorkflowTests(unittest.TestCase):
                 "csrf_token": token,
                 "name": "Wanjiku Njeri",
                 "phone": "0712345678",
-                "interest": "Need a Fundi",
+                "interest": "Need a Service Pro",
                 "ward": "Rurii",
                 "utm_source": "direct",
             }
@@ -946,6 +953,10 @@ class PaybillWorkflowTests(unittest.TestCase):
             b'<meta name="google-site-verification" content="Dqy_bLd05YLoVEz-P7m29TdbOZqxJZtIxXHviqWp3T4">',
             homepage.data,
         )
+        self.assertIn(b"Browse Pros", homepage.data)
+        self.assertIn(b"Service Pros Across Kenya", homepage.data)
+        self.assertIn(b'id="kenya-locations"', homepage.data)
+        self.assertIn(b'value="Nairobi"', homepage.data)
 
         robots = client.get("/robots.txt")
         self.assertEqual(robots.status_code, 200)
@@ -984,15 +995,6 @@ class PaybillWorkflowTests(unittest.TestCase):
         route_paths = ["/", "/directory", "/track", "/promo"] + [
             f"/services/{slug}" for slug in TRADE_BY_SLUG
         ]
-        ward_names = (
-            "Ol Kalou Town",
-            "Rurii",
-            "Passenga",
-            "Gichungo",
-            "Captain",
-            "Kaimbaga",
-            "Mirangine",
-        )
         titles = set()
         for path in route_paths:
             response = client.get(path)
@@ -1020,9 +1022,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             titles.add(title)
             self.assertGreaterEqual(len(description), 140, path)
             self.assertLessEqual(len(description), 155, path)
-            self.assertIn("Ol Kalou & Nyandarua", description, path)
-            for ward in ward_names:
-                self.assertIn(ward, description, path)
+            self.assertIn("Kenya", description, path)
             expected_canonical = (
                 "https://kazipro.elysee.co.ke/"
                 if path == "/"
@@ -1043,7 +1043,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         trade_slug = next(slug for slug, value in TRADE_BY_SLUG.items() if value == trade)
         landing = client.get(f"/services/{trade_slug}")
         self.assertIn(
-            b"Plumbing &amp; Pipe Fitting in Ol Kalou &amp; Nyandarua \xe2\x80\x94 KaziPro",
+            b"Plumbing &amp; Pipe Fitting near you across Kenya",
             landing.data,
         )
         self.assertIn(
@@ -1055,7 +1055,7 @@ class PaybillWorkflowTests(unittest.TestCase):
     def test_printable_poster_renders_all_trades_and_qr_target(self):
         response = app.test_client().get("/poster")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"NEED A TRUSTED FUNDI IN OL KALOU?", response.data)
+        self.assertIn(b"NEED A TRUSTED SERVICE PRO NEAR YOU?", response.data)
         self.assertIn(b"SCAN TO BOOK", response.data)
         self.assertIn(
             b'data-qr-url="https://kazipro.elysee.co.ke/?utm_source=poster_qr"',

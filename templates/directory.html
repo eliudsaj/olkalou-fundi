@@ -3,9 +3,9 @@
 {% block content %}
 <section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
   <div class="directory-intro">
-    <p class="section-kicker">LOCAL SKILLS, VERIFIED LOCALLY</p>
-    <h1 class="page-title mt-2">Meet Ol Kalou’s verified fundis.</h1>
-    <p class="muted mt-3 max-w-2xl">Browse VTC-trained and certified local providers by trade and service area. Your number stays private until a fundi unlocks your request.</p>
+    <p class="section-kicker">SKILLED PROS, VERIFIED FOR YOU</p>
+    <h1 class="page-title mt-2">Meet verified Service Pros near you.</h1>
+    <p class="muted mt-3 max-w-2xl">Browse VTC-trained and certified specialists across Kenya by trade and service area. Your number stays private until a Pro unlocks your request.</p>
   </div>
 
   {% set placement_key = "directory_top" %}
@@ -22,9 +22,9 @@
       </div>
     </div>
     <div>
-      <h2>Filter by ward</h2>
+      <h2>Filter by county or town</h2>
       <div class="directory-pills">
-        <a class="directory-pill {% if not selected_ward %}active{% endif %}" href="{{ url_for('directory', trade=selected_trade) if selected_trade else url_for('directory') }}">All wards</a>
+        <a class="directory-pill {% if not selected_ward %}active{% endif %}" href="{{ url_for('directory', trade=selected_trade) if selected_trade else url_for('directory') }}">All locations</a>
         {% for ward in service_zones %}
         <a class="directory-pill {% if selected_ward == ward %}active{% endif %}" href="{{ url_for('directory', ward=ward, trade=selected_trade) if selected_trade else url_for('directory', ward=ward) }}">{{ ward }}</a>
         {% endfor %}
@@ -33,7 +33,7 @@
   </div>
 
   <div class="directory-results-heading">
-    <h2>{{ fundis|length }} verified {{ "fundi" if fundis|length == 1 else "fundis" }}</h2>
+    <h2>{{ fundis|length }} verified {{ "Service Pro" if fundis|length == 1 else "Service Pros" }}</h2>
     {% if selected_trade or selected_ward %}
     <a class="directory-clear" href="{{ url_for('directory') }}">Clear filters</a>
     {% endif %}
@@ -46,8 +46,8 @@
         <div class="directory-avatar" aria-hidden="true">{{ (fundi.fundi_name or "F")[:1]|upper }}</div>
         <span class="directory-verified">✓ Verified</span>
       </div>
-      <h3>{{ fundi.fundi_name or "Local fundi" }}</h3>
-      <p class="directory-credential">{{ fundi.credential_label or "Verified local service provider" }}</p>
+      <h3>{{ fundi.fundi_name or "Service Pro" }}</h3>
+      <p class="directory-credential">{{ fundi.credential_label or "Verified service professional" }}</p>
       <div class="directory-detail">
         <h4>Trades offered</h4>
         <div class="profile-chip-list">
@@ -55,7 +55,7 @@
         </div>
       </div>
       <div class="directory-detail">
-        <h4>Service wards</h4>
+        <h4>Counties, towns &amp; service areas</h4>
         <div class="profile-chip-list">
           {% for ward in fundi.zones %}<span class="profile-chip area-chip">{{ ward }}</span>{% endfor %}
         </div>
@@ -64,14 +64,14 @@
         <span><strong>{{ completed_job_counts.get(fundi.id, 0) }}</strong> completed jobs</span>
         <a class="directory-profile-link" href="{{ url_for('public_fundi_profile', fundi_id=fundi.id) }}">View profile</a>
       </div>
-      <a class="button button-primary directory-request" href="{{ url_for('home', category=fundi.trades[0]) if fundi.trades else url_for('home') }}#booking-form">Request This Fundi <span aria-hidden="true">→</span></a>
+      <a class="button button-primary directory-request" href="{{ url_for('home', category=fundi.trades[0]) if fundi.trades else url_for('home') }}#booking-form">Request This Pro <span aria-hidden="true">→</span></a>
     </article>
     {% else %}
     <div class="directory-empty">
       <span class="directory-empty-mark">⌕</span>
-      <h2>No verified fundis match these filters yet.</h2>
-      <p>Try another trade or ward, or check back as more local providers join.</p>
-      <a class="button button-outline" href="{{ url_for('directory') }}">Browse all verified fundis</a>
+      <h2>No verified Service Pros match these filters yet.</h2>
+      <p>Try another trade or location, or check back as more specialists join.</p>
+      <a class="button button-outline" href="{{ url_for('directory') }}">Browse all verified Pros</a>
     </div>
     {% endfor %}
   </div>

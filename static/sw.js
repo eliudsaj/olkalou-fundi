@@ -1,4 +1,4 @@
-const CACHE_NAME = "olkalou-static-v1";
+const CACHE_NAME = "kazipro-static-v2";
 const OFFLINE_URL = "/static/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
@@ -23,7 +23,12 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("olkalou-static-") && key !== CACHE_NAME)
+            .filter(
+              (key) =>
+                (key.startsWith("kazipro-static-") ||
+                  key.startsWith("olkalou-static-")) &&
+                key !== CACHE_NAME,
+            )
             .map((key) => caches.delete(key)),
         ),
       )
