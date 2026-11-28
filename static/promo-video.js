@@ -588,21 +588,49 @@
       if (recorderError) throw recorderError;
 
       const blobType = recorder.mimeType || mimeType || "video/webm";
-      const videoBlob = new Blob(chunks, { type: blobType });
-      if (!videoBlob.size) throw new Error("The browser produced an empty video. Please try again.");
+      const recordedBlob = new Blob(chunks, { type: blobType });
+      if (!recordedBlob.size) throw new Error("The browser produced an empty video. Please try again.");
+      let videoBlob = recordedBlob;
+      if (blobType.includes("webm")) {
+        status.textContent = "Finalizing WhatsApp-ready MP4...";
+        const formData = new FormData();
+        formData.append("video", recordedBlob, "kazipro-olkalou-promo.webm");
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+        const conversionResponse = await fetch("/api/convert-promo-mp4", {
+          method: "POST",
+          headers: { "X-CSRFToken": csrfToken },
+          body: formData,
+        });
+        if (!conversionResponse.ok) {
+          let errorMessage = "The video could not be finalized as MP4. Please try again.";
+          try {
+            const errorBody = await conversionResponse.json();
+            if (typeof errorBody.error === "string") errorMessage = errorBody.error;
+          } catch (error) {
+            console.error("Could not read the MP4 conversion error response:", error);
+          }
+          throw new Error(errorMessage);
+        }
+        videoBlob = await conversionResponse.blob();
+        if (!videoBlob.size || !videoBlob.type.includes("video/mp4")) {
+          throw new Error("The converter returned an invalid MP4 file. Please try again.");
+        }
+      } else if (!blobType.includes("mp4")) {
+        throw new Error("The browser produced an unsupported video format.");
+      }
+
       videoUrl = URL.createObjectURL(videoBlob);
       preview.src = videoUrl;
       preview.hidden = false;
       preview.load();
       placeholder.hidden = true;
-      const extension = blobType.includes("mp4") ? "mp4" : "webm";
       const actualDuration = Math.ceil(totalDurationMs / 1000);
       download.href = videoUrl;
-      download.download = `kazipro-promo-${actualDuration}s.${extension}`;
+      download.download = "kazipro-olkalou-promo.mp4";
       download.hidden = false;
       updateProgress(100);
       progressLabel.textContent = "Rendering video... 100%";
-      status.textContent = `Your ${actualDuration}-second ${extension.toUpperCase()} video, including the complete voiceover and ending hold, is ready to preview and download.`;
+      status.textContent = `Your ${actualDuration}-second H.264/AAC MP4, including the complete voiceover and ending hold, is ready to preview and download.`;
     } catch (error) {
       if (recorder && recorder.state !== "inactive") recorder.stop();
       status.textContent = error.message || "Video generation failed. Please try again.";

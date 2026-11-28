@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -569,7 +570,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v9", service_worker.data)
+        self.assertIn(b"kazipro-static-v10", service_worker.data)
         self.login_fundi()
         portal = self.fundi_client.get("/fundis")
         self.assertIn(b"Enable Job &amp; Lead Alerts", portal.data)
@@ -708,6 +709,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         styles = client.get("/static/style.css")
         style_text = styles.get_data(as_text=True)
         styles.close()
+        self.assertIn(".floating-install-card{position:fixed;", style_text)
         self.assertIn(".support-chat-widget{position:fixed;z-index:9999;", style_text)
 
     def test_admin_analytics_and_demo_masked_csv_export(self):
@@ -797,6 +799,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             b"Every export includes synchronized Kenyan voiceover and soft ambient music",
             response.data,
         )
+        self.assertIn(b"downloads as a mobile-ready H.264/AAC MP4", response.data)
         self.assertIn(b'<video id="promo-video-preview"', response.data)
         self.assertIn(b'<script src="/static/promo-video.js"></script>', response.data)
         self.assertIn(
@@ -825,9 +828,12 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertIn('"video/webm;codecs=vp9,opus"', video_script_text)
         self.assertIn(
-            'download.download = `kazipro-promo-${actualDuration}s.${extension}`;',
+            'formData.append("video", recordedBlob, "kazipro-olkalou-promo.webm");',
             video_script_text,
         )
+        self.assertIn('fetch("/api/convert-promo-mp4"', video_script_text)
+        self.assertIn('status.textContent = "Finalizing WhatsApp-ready MP4...";', video_script_text)
+        self.assertIn('download.download = "kazipro-olkalou-promo.mp4";', video_script_text)
         mime_candidates = [
             '"video/mp4;codecs=avc1,mp4a.40.2"',
             '"video/mp4"',
@@ -932,6 +938,82 @@ class PaybillWorkflowTests(unittest.TestCase):
                         unavailable = client.get("/api/promo-voiceover?duration=30")
                         self.assertEqual(unavailable.status_code, 503)
                         self.assertIn(b"require narration audio", unavailable.data)
+
+    def test_promo_webm_converter_limits_uploads_and_cleans_temporary_files(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/")
+        headers = {"X-CSRFToken": token}
+
+        missing = client.post("/api/convert-promo-mp4", headers=headers)
+        self.assertEqual(missing.status_code, 400)
+        invalid_type = client.post(
+            "/api/convert-promo-mp4",
+            data={"video": (io.BytesIO(b"not-webm"), "video.mp4")},
+            headers=headers,
+        )
+        self.assertEqual(invalid_type.status_code, 415)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch("app.tempfile.gettempdir", return_value=temp_dir):
+                with patch(
+                    "imageio_ffmpeg.get_ffmpeg_exe", return_value="/usr/bin/ffmpeg"
+                ) as get_ffmpeg:
+                    with patch("app.subprocess.run") as run_converter:
+                        def write_fake_mp4(command, **_kwargs):
+                            Path(command[-1]).write_bytes(b"valid-mp4-data")
+
+                        run_converter.side_effect = write_fake_mp4
+                        payload = b"webm-sample" * (1024 * 1024 // 11 + 1)
+                        response = client.post(
+                            "/api/convert-promo-mp4",
+                            data={"video": (io.BytesIO(payload), "promo.webm")},
+                            headers=headers,
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.mimetype, "video/mp4")
+                        self.assertIn(
+                            'filename=kazipro-olkalou-promo.mp4',
+                            response.headers["Content-Disposition"],
+                        )
+                        self.assertEqual(response.data, b"valid-mp4-data")
+                        command = run_converter.call_args.args[0]
+                        self.assertEqual(
+                            command[1:18],
+                            [
+                                "-y",
+                                "-i",
+                                command[3],
+                                "-c:v",
+                                "libx264",
+                                "-preset",
+                                "ultrafast",
+                                "-crf",
+                                "23",
+                                "-pix_fmt",
+                                "yuv420p",
+                                "-c:a",
+                                "aac",
+                                "-b:a",
+                                "128k",
+                                "-movflags",
+                                "+faststart",
+                            ],
+                        )
+                        self.assertTrue(command[3].endswith(".webm"))
+                        self.assertTrue(command[-1].endswith(".mp4"))
+                        self.assertTrue(run_converter.call_args.kwargs["check"])
+                        self.assertEqual(run_converter.call_args.kwargs["timeout"], 180)
+                        response.close()
+                        self.assertEqual(list(Path(temp_dir).iterdir()), [])
+                        get_ffmpeg.assert_called_once_with()
+
+            with patch("app.PROMO_CONVERSION_MAX_BYTES", 16):
+                oversized = client.post(
+                    "/api/convert-promo-mp4",
+                    data={"video": (io.BytesIO(b"x" * 17), "promo.webm")},
+                    headers=headers,
+                )
+                self.assertEqual(oversized.status_code, 413)
 
     def test_sponsor_placements_click_tracking_and_privacy_policy(self):
         placements = ("directory_top", "track_middle", "promo_footer")

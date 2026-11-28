@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import secrets
+import subprocess
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -18,8 +19,10 @@ import requests
 from dotenv import load_dotenv
 from flask import (
     Flask,
+    Request as FlaskRequest,
     Response,
     abort,
+    current_app,
     flash,
     jsonify,
     redirect,
@@ -44,6 +47,17 @@ load_dotenv()
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
+
+PROMO_CONVERSION_MAX_BYTES = 25 * 1024 * 1024
+PROMO_CONVERSION_REQUEST_BYTES = PROMO_CONVERSION_MAX_BYTES + 1024 * 1024
+
+
+class KaziProRequest(FlaskRequest):
+    @property
+    def max_content_length(self):
+        if self.endpoint == "convert_promo_mp4":
+            return PROMO_CONVERSION_REQUEST_BYTES
+        return current_app.config.get("MAX_CONTENT_LENGTH")
 
 
 _PSYCOPG_QUERY_PARAMETERS = frozenset(
@@ -135,6 +149,7 @@ def build_whatsapp_url(phone, message):
 
 
 app = Flask(__name__)
+app.request_class = KaziProRequest
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-prod")
 database_url = os.getenv("DATABASE_URL", "sqlite:///olkalou.db")
 if database_url.startswith("sqlite:///") and not database_url.startswith("sqlite:////"):
@@ -1279,6 +1294,125 @@ def promo_voiceover():
         download_name=f"kazipro-voiceover-{duration}s.mp3",
     )
     return response
+
+
+@app.post("/api/convert-promo-mp4")
+@limiter.limit("10 per hour")
+def convert_promo_mp4():
+    upload = request.files.get("video")
+    if not upload or not upload.filename:
+        return jsonify(error="Choose a WebM video to convert."), 400
+    if not upload.filename.lower().endswith(".webm"):
+        return jsonify(error="Only WebM promo videos can be converted."), 415
+
+    input_path = None
+    output_path = None
+    response_owns_files = False
+
+    def cleanup_files():
+        for path in (input_path, output_path):
+            if not path:
+                continue
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logger.exception("Could not remove a temporary promo conversion file.")
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix="kazipro-promo-input-",
+            suffix=".webm",
+            dir=tempfile.gettempdir(),
+            delete=False,
+        ) as input_file:
+            input_path = input_file.name
+            upload.save(input_file)
+
+        if os.path.getsize(input_path) == 0:
+            return jsonify(error="The uploaded WebM video is empty."), 400
+        if os.path.getsize(input_path) > PROMO_CONVERSION_MAX_BYTES:
+            return jsonify(error="Promo video uploads are limited to 25 MB."), 413
+
+        with tempfile.NamedTemporaryFile(
+            prefix="kazipro-promo-output-",
+            suffix=".mp4",
+            dir=tempfile.gettempdir(),
+            delete=False,
+        ) as output_file:
+            output_path = output_file.name
+
+        import imageio_ffmpeg
+
+        command = [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-y",
+            "-i",
+            input_path,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            output_path,
+        ]
+        subprocess.run(
+            command,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=180,
+        )
+        if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
+            logger.error("Promo MP4 conversion completed without producing a file.")
+            return jsonify(error="Video conversion produced no MP4 output."), 500
+
+        response = send_file(
+            output_path,
+            mimetype="video/mp4",
+            as_attachment=True,
+            download_name="kazipro-olkalou-promo.mp4",
+        )
+        file_stream = response.response
+
+        def stream_converted_mp4():
+            try:
+                yield from file_stream
+            finally:
+                try:
+                    file_stream.close()
+                finally:
+                    cleanup_files()
+
+        response.response = stream_converted_mp4()
+        response.call_on_close(cleanup_files)
+        response_owns_files = True
+        return response
+    except subprocess.CalledProcessError as error:
+        stderr = error.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        logger.warning("Promo MP4 conversion failed: %s", (stderr or "")[-2000:])
+        return jsonify(error="The uploaded WebM video could not be converted."), 422
+    except subprocess.TimeoutExpired:
+        logger.warning("Promo MP4 conversion exceeded its time limit.")
+        return jsonify(error="Video conversion timed out. Please try again."), 504
+    except (ImportError, OSError, RuntimeError):
+        logger.exception("The promo MP4 converter is unavailable.")
+        return jsonify(error="Video conversion is temporarily unavailable."), 503
+    finally:
+        if not response_owns_files:
+            cleanup_files()
 
 
 @app.post("/book")
@@ -2480,6 +2614,8 @@ def admin_add_credits(fundi_id):
 
 @app.errorhandler(413)
 def request_too_large(_error):
+    if request.endpoint == "convert_promo_mp4":
+        return jsonify(error="Promo video uploads are limited to 25 MB."), 413
     return "Request is too large.", 413
 
 
