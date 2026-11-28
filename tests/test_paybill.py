@@ -783,6 +783,10 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn("musicGain.gain.linearRampToValueAtTime(0.08", video_script_text)
         self.assertIn("audioSetup.audioDest.stream.getAudioTracks()", video_script_text)
         self.assertIn('"video/mp4;codecs=avc1,mp4a.40.2"', video_script_text)
+        self.assertIn(
+            'if (mimeType === "video/mp4" && !explicitMp4Supported) return false;',
+            video_script_text,
+        )
         self.assertIn('"video/webm;codecs=vp9,opus"', video_script_text)
         self.assertIn(
             'download.download = `kazipro-promo-${actualDuration}s.${extension}`;',

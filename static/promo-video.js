@@ -398,7 +398,12 @@
       "video/webm",
     ];
     if (typeof MediaRecorder.isTypeSupported !== "function") return "";
-    return candidates.find((mimeType) => MediaRecorder.isTypeSupported(mimeType)) || "";
+    // Generic MP4 can select VP9/Opus, which is not a valid MP4 codec pair.
+    const explicitMp4Supported = MediaRecorder.isTypeSupported(candidates[0]);
+    return candidates.find((mimeType) => {
+      if (mimeType === "video/mp4" && !explicitMp4Supported) return false;
+      return MediaRecorder.isTypeSupported(mimeType);
+    }) || "";
   }
 
   async function prepareAudio(duration) {
