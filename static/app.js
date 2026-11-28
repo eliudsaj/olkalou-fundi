@@ -60,6 +60,8 @@
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredInstallPrompt = event;
+    if (installPromptAction) installPromptAction.textContent = "Install App";
+    if (installPromptInstructions) installPromptInstructions.hidden = true;
     installButtons.forEach((button) => {
       button.hidden = false;
     });
@@ -107,7 +109,7 @@
     if (installPromptInstructions) {
       installPromptInstructions.textContent = isIos
         ? "On iPhone Safari, tap Share → Add to Home Screen."
-        : "Open your browser menu and choose Install app or Add to Home Screen.";
+        : "Open your browser menu and choose Install KaziPro or Add to Home Screen.";
       installPromptInstructions.hidden = false;
     }
   });
@@ -119,12 +121,16 @@
       console.error("Could not read install prompt preference:", error);
     }
     installPromptCard.hidden = false;
-    if (isIos && installPromptInstructions) {
-      installPromptInstructions.textContent = "On iPhone Safari, tap Share → Add to Home Screen.";
+    if (!deferredInstallPrompt && installPromptInstructions) {
+      installPromptInstructions.textContent = isIos
+        ? "On iPhone Safari, tap Share → Add to Home Screen."
+        : "Tap here to try one-tap install, or use your browser menu → Install KaziPro / Add to Home Screen.";
       installPromptInstructions.hidden = false;
-      if (installPromptAction) installPromptAction.textContent = "How to install";
+      if (installPromptAction) {
+        installPromptAction.textContent = isIos ? "How to install" : "Install / Add to Home Screen";
+      }
     }
-  }, 6000);
+  }, 2000);
 
   window.addEventListener("appinstalled", () => {
     recordPwaInstall();
@@ -280,25 +286,10 @@
     if (event.key === "Escape") hideExitReminder();
   });
   if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: fine)").matches) {
-    document.addEventListener("mouseout", (event) => {
-      if (event.relatedTarget === null && event.clientY <= 0) showExitReminder();
-    });
+    document.addEventListener("mouseleave", showExitReminder, { once: true });
   }
-  if (exitReminderEligible() && window.matchMedia?.("(pointer: coarse)").matches) {
-    let inactivityTimer;
-    const resetInactivityTimer = () => {
-      window.clearTimeout(inactivityTimer);
-      inactivityTimer = window.setTimeout(showExitReminder, 25_000);
-    };
-    ["touchstart", "touchmove", "keydown", "scroll"].forEach((eventName) => {
-      document.addEventListener(eventName, resetInactivityTimer, { passive: true });
-    });
-    resetInactivityTimer();
-    const guardedUrl = window.location.href;
-    window.history.pushState({ kaziproExitGuard: true }, "", guardedUrl);
-    window.addEventListener("popstate", () => {
-      showExitReminder();
-    });
+  if (!isStandalone && exitReminderEligible() && window.matchMedia?.("(pointer: coarse)").matches) {
+    window.setTimeout(showExitReminder, 12_000);
   }
   document.querySelectorAll("#booking-form, .callback-form, #fundi-register-form").forEach((form) => {
     form.addEventListener("submit", () => {
