@@ -1091,8 +1091,11 @@ class PaybillWorkflowTests(unittest.TestCase):
             b'content="KaziPro | Ol Kalou &amp; Nyandarua Certified VTC &amp; Site-Trained Artisans"',
             response.data,
         )
+        self.assertIn(b"Full Platform Demo (60s)", response.data)
+        self.assertIn(b"Full Platform Walkthrough (60s)", response.data)
+        self.assertIn(b'<option value="60" selected>', response.data)
         self.assertIn(b"15 Seconds \xe2\x80\x94 Quick Status", response.data)
-        self.assertIn(b"30 Seconds \xe2\x80\x94 Full Walkthrough", response.data)
+        self.assertIn(b"30 Seconds \xe2\x80\x94 Social Highlight", response.data)
         self.assertIn(b"45 Seconds \xe2\x80\x94 Complete Dashboard Demo", response.data)
         self.assertNotIn(b'id="promo-video-audio"', response.data)
         self.assertIn(
@@ -1134,6 +1137,29 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn('fetch("/api/convert-promo-mp4"', video_script_text)
         self.assertIn('status.textContent = "Finalizing WhatsApp-ready MP4...";', video_script_text)
         self.assertIn('download.download = "kazipro-olkalou-promo.mp4";', video_script_text)
+        self.assertIn("function drawTapIndicator(context, x, y, phase)", video_script_text)
+        for scene_label in (
+            "WELCOME & MISSION",
+            "CUSTOMER TRADE & MAP BOOKING",
+            "VERIFIED DIRECTORY & JOB TRACKER",
+            "ARTISAN PORTAL & LEAD UNLOCK",
+            "ADMIN CONTROL & LOCAL PARTNERS",
+            "YOUR LOCAL CONNECTION STARTS HERE",
+        ):
+            self.assertIn(scene_label, video_script_text)
+        for scene_detail in (
+            "USE MY LOCATION",
+            "07XX XXX XXX",
+            "OK-4821",
+            "Paybill 522522",
+            "Account 7971204",
+            "OL KALOU SHOP SPONSOR BANNERS",
+            "INSTALL KAZIPRO APP",
+            "PRINT THE QR POSTER",
+            "BOOK A TRUSTED ARTISAN TODAY",
+            "REGISTER FREE!",
+        ):
+            self.assertIn(scene_detail, video_script_text)
         mime_candidates = [
             '"video/mp4;codecs=avc1,mp4a.40.2"',
             '"video/mp4"',
@@ -1158,24 +1184,24 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertIsNotNone(config_match)
         config = json.loads(config_match.group(1))
-        self.assertEqual(config["durations"], [15, 30, 45])
-        self.assertEqual(config["defaultDuration"], 15)
+        self.assertEqual(config["durations"], [15, 30, 45, 60])
+        self.assertEqual(config["defaultDuration"], 60)
         self.assertEqual(config["domain"], "kazipro.elysee.co.ke")
         self.assertEqual(config["url"], "https://kazipro.elysee.co.ke")
         self.assertEqual(
             config["trades"],
             [
-                "Plumbing",
-                "Solar & Electrical",
-                "Welding",
-                "Mechanics",
-                "Carpentry",
-                "Tailoring",
-                "Salon",
-                "Catering",
-                "ICT",
-                "Construction",
-                "Agribusiness",
+                "Building & Construction Technology",
+                "Plumbing & Pipe Fitting",
+                "Electrical & Solar Installation",
+                "Metalwork, Welding & Fabrication",
+                "Carpentry & Joinery",
+                "Motor Vehicle & Motorcycle Mechanics",
+                "Fashion Design & Garment Making",
+                "Hairdressing & Beauty Therapy",
+                "Catering, Bakery & Hospitality",
+                "ICT, Electronics & Phone Repair",
+                "Agribusiness & Farm Support",
             ],
         )
 
@@ -1195,14 +1221,34 @@ class PaybillWorkflowTests(unittest.TestCase):
         ):
             self.assertIn(area, PROMO_VOICEOVER_SCRIPTS[30])
         self.assertIn("M-Pesa Paybill 522522", PROMO_VOICEOVER_SCRIPTS[30])
+        full_demo_script = PROMO_VOICEOVER_SCRIPTS[60]
+        for phrase in (
+            "interactive map",
+            "directory",
+            "tracking code",
+            "matching job alerts",
+            "two free trial credits",
+            "m-pesa paybill 522522",
+            "account 7971204",
+            "shop sponsor banners",
+            "one-tap whatsapp",
+            "qr poster",
+            "register free",
+            "kazipro.elysee.co.ke",
+        ):
+            self.assertIn(phrase, full_demo_script.lower())
         self.assertEqual(
             config["areas"],
             [
-                "Ol Kalou Town · Rurii",
-                "Passenga · Gichungo",
-                "Captain · Kaimbaga",
-                "Mirangine · Engineer",
-                "Nyahururu · Nyandarua",
+                "Ol Kalou Town",
+                "Rurii",
+                "Passenga",
+                "Gichungo",
+                "Captain",
+                "Kaimbaga",
+                "Mirangine",
+                "Engineer",
+                "Nyahururu",
             ],
         )
 
@@ -1231,6 +1277,17 @@ class PaybillWorkflowTests(unittest.TestCase):
                         self.assertEqual(second.status_code, 200)
                         self.assertEqual(second.data, first_data)
                     generate_voiceover.assert_called_once()
+
+                    with client.get("/api/promo-voiceover?duration=60") as demo:
+                        self.assertEqual(demo.status_code, 200)
+                        self.assertEqual(demo.mimetype, "audio/mpeg")
+                        self.assertTrue(demo.data.startswith(b"ID3"))
+                        self.assertIn(
+                            "kazipro-voiceover-60s.mp3",
+                            demo.headers["Content-Disposition"],
+                        )
+                    self.assertEqual(generate_voiceover.call_count, 2)
+                    self.assertEqual(generate_voiceover.call_args.args[1], 60)
 
             with tempfile.TemporaryDirectory() as cache_dir:
                 with patch("app.tempfile.gettempdir", return_value=cache_dir):

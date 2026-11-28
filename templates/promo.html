@@ -57,13 +57,14 @@
     <section class="promo-video-card" aria-labelledby="promo-video-title">
       <div class="promo-video-copy">
         <p class="section-kicker">A VERTICAL STORY FOR EVERY FEED</p>
-        <h2 id="promo-video-title">Make a promo video</h2>
-        <p class="muted mt-2">Choose a length and showcase customer booking, artisan lead unlocks, admin insights, and the installable app.</p>
+        <h2 id="promo-video-title">Full Platform Demo (60s)</h2>
+        <p class="muted mt-2">Generate a six-step KaziPro walkthrough featuring customer booking, the artisan directory and job tracker, M-Pesa lead unlocks, admin tools, local sponsors, the QR poster, and the installable app.</p>
         <label class="promo-duration-control" for="promo-video-duration">
-          <span>Minimum video duration</span>
+          <span>Choose your video format</span>
           <select id="promo-video-duration" name="duration">
+            <option value="60" selected>Full Platform Walkthrough (60s)</option>
             <option value="15">15 Seconds — Quick Status</option>
-            <option value="30">30 Seconds — Full Walkthrough</option>
+            <option value="30">30 Seconds — Social Highlight</option>
             <option value="45">45 Seconds — Complete Dashboard Demo</option>
           </select>
         </label>
@@ -75,14 +76,14 @@
           </div>
           <p id="promo-video-progress-label" class="promo-video-progress-label">Rendering video... 0%</p>
         </div>
-        <p id="promo-video-status" class="promo-feedback" aria-live="polite">Your video will be finalized as a WhatsApp-ready H.264/AAC MP4.</p>
+        <p id="promo-video-status" class="promo-feedback" aria-live="polite">The recommended 60-second demo covers the complete KaziPro customer and artisan journey.</p>
         <a id="download-promo-video" class="button button-outline promo-video-download" href="#" hidden>Download MP4 <span aria-hidden="true">↓</span></a>
       </div>
       <div class="promo-video-frame">
         <div id="promo-video-placeholder" class="promo-video-placeholder">
           <span class="promo-video-placeholder-mark">KP</span>
           <strong>KaziPro</strong>
-          <span id="promo-video-placeholder-duration">Minimum 15 seconds · Vertical 9:16</span>
+          <span id="promo-video-placeholder-duration">Full platform walkthrough · Vertical 9:16</span>
           <span class="promo-video-placeholder-url">{{ promo_url }}</span>
         </div>
         <video id="promo-video-preview" class="promo-video-preview" controls playsinline preload="metadata" hidden></video>

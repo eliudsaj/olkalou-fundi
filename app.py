@@ -1372,30 +1372,12 @@ def promo():
         promo_domain=promo_domain,
         promo_url=site_url,
         promo_video_config={
-            "durations": [15, 30, 45],
-            "defaultDuration": 15,
+            "durations": [15, 30, 45, 60],
+            "defaultDuration": 60,
             "domain": promo_domain,
             "url": site_url,
-            "trades": [
-                "Plumbing",
-                "Solar & Electrical",
-                "Welding",
-                "Mechanics",
-                "Carpentry",
-                "Tailoring",
-                "Salon",
-                "Catering",
-                "ICT",
-                "Construction",
-                "Agribusiness",
-            ],
-            "areas": [
-                "Ol Kalou Town · Rurii",
-                "Passenga · Gichungo",
-                "Captain · Kaimbaga",
-                "Mirangine · Engineer",
-                "Nyahururu · Nyandarua",
-            ],
+            "trades": CATEGORIES,
+            "areas": SERVICE_ZONES,
         },
         sponsor_ads=active_sponsor_ads("promo_footer"),
     )
@@ -1424,6 +1406,22 @@ PROMO_VOICEOVER_SCRIPTS = {
         "Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, Mirangine, Engineer, and "
         "Nyahururu. Artisans can create a profile and use M-Pesa Paybill 522522 to "
         "purchase lead credits. Book or register at kazipro.elysee.co.ke today!"
+    ),
+    60: (
+        "Welcome to KaziPro, connecting Ol Kalou and Nyandarua with certified VTC "
+        "graduates, NITA trade-tested technicians, and experienced site-trained "
+        "artisans. We serve Ol Kalou Town, Rurii, Passenga, Gichungo, Captain, Kaimbaga, "
+        "Mirangine, Engineer, and Nyahururu. On the home page, choose from eleven VTC "
+        "trades, tap Use My Location on the interactive map, describe the job, and "
+        "submit your number privately. Browse verified artisans by ward in the "
+        "directory, then enter your phone and tracking code to check your live job "
+        "status. In the artisan portal, review matching job alerts and unlock customer "
+        "calls and WhatsApp with two free trial credits, or top up via M-Pesa Paybill "
+        "522522, account 7971204. Admins approve Paybill codes, manage Ol Kalou shop "
+        "sponsor banners, and send one-tap WhatsApp notifications. Print a community "
+        "QR poster or install the KaziPro app for quick access. Visit "
+        "kazipro.elysee.co.ke today: book a trusted artisan, or register free as a VTC "
+        "graduate or site-trained artisan."
     ),
 }
 
@@ -1473,9 +1471,9 @@ def promo_voiceover():
     try:
         duration = int(duration_value)
     except ValueError:
-        return jsonify(error="Choose a voiceover duration of 15, 30, or 45 seconds."), 400
+        return jsonify(error="Choose a voiceover duration of 15, 30, 45, or 60 seconds."), 400
     if duration not in PROMO_VOICEOVER_SCRIPTS:
-        return jsonify(error="Choose a voiceover duration of 15, 30, or 45 seconds."), 400
+        return jsonify(error="Choose a voiceover duration of 15, 30, 45, or 60 seconds."), 400
 
     cache_path = os.path.join(
         tempfile.gettempdir(), f"kazipro-promo-voiceover-v3-{duration}.mp3"

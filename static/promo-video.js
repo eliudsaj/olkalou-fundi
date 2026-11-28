@@ -17,10 +17,11 @@
   const width = 1080;
   const height = 1920;
   const sceneRanges = [
-    [0, 0.15],
-    [0.15, 0.38],
-    [0.38, 0.65],
-    [0.65, 0.85],
+    [0, 0.12],
+    [0.12, 0.30],
+    [0.30, 0.48],
+    [0.48, 0.68],
+    [0.68, 0.85],
     [0.85, 1],
   ];
   const palette = {
@@ -41,12 +42,13 @@
   try {
     promoConfig = JSON.parse(configElement.textContent);
     if (
-      JSON.stringify(promoConfig.durations) !== JSON.stringify([15, 30, 45]) ||
+      JSON.stringify(promoConfig.durations) !== JSON.stringify([15, 30, 45, 60]) ||
+      promoConfig.defaultDuration !== 60 ||
       !promoConfig.durations.includes(Number(durationSelect.value)) ||
       !promoConfig.domain ||
       !promoConfig.url ||
       promoConfig.trades?.length !== 11 ||
-      promoConfig.areas?.length !== 5
+      promoConfig.areas?.length !== 9
     ) {
       throw new Error("Promo video settings are incomplete.");
     }
@@ -155,82 +157,176 @@
     context.stroke();
   }
 
-  function drawHook(context, sceneProgress, elapsed) {
-    drawBackground(context, elapsed, true);
-    drawBrandMark(context, 260, true, 1.15);
-    const reveal = easeOut(sceneProgress / 0.3);
-    const titleY = 680 + (1 - reveal) * 65;
-    drawText(context, "Certified VTC & Site-Trained", width / 2, titleY, "800 58px Arial, sans-serif", palette.white, { alpha: reveal, maxWidth: 970 });
-    drawText(context, "Artisans", width / 2, titleY + 112, "800 96px Arial, sans-serif", palette.gold, { alpha: reveal, maxWidth: 970 });
-
-    context.save();
-    context.globalAlpha = reveal;
-    context.fillStyle = palette.gold;
-    roundedRect(context, 235, 900, 610, 12, 6);
-    context.fill();
-    context.restore();
-
-    const subtitleReveal = easeOut((sceneProgress - 0.25) / 0.35);
-    drawText(context, "VTC Graduates · NITA Trade-Tested · Hands-On", width / 2, 1040, "700 35px Arial, sans-serif", "#e7f2e9", { alpha: subtitleReveal, maxWidth: 950 });
-    drawText(context, "Ol Kalou & Nyandarua", width / 2, 1105, "700 42px Arial, sans-serif", palette.gold, { alpha: subtitleReveal, maxWidth: 950 });
-    drawText(context, "Local job-site and workshop experience.", width / 2, 1510, "600 30px Arial, sans-serif", "#c5dfce", { alpha: subtitleReveal, maxWidth: 900 });
+  function drawStepHeader(context, step, title, route, dark = false) {
+    const color = dark ? palette.white : palette.ink;
+    drawText(context, `STEP ${step}`, width / 2, 95, "800 20px Arial, sans-serif", dark ? palette.gold : palette.green);
+    drawText(context, title, width / 2, 155, "800 42px Arial, sans-serif", color, { maxWidth: 970 });
+    drawCard(context, 420, 190, 240, 46, dark ? "#fff8e6" : palette.paleGreen, dark ? "#ead8a8" : "#cfe5d4", 18);
+    drawText(context, route, width / 2, 213, "800 19px Arial, sans-serif", dark ? "#725513" : palette.green, { maxWidth: 220 });
   }
 
-  function drawTradeCard(context, label, index, sceneProgress) {
-    const reveal = easeOut((sceneProgress - 0.12 - index * 0.041) / 0.24);
-    if (reveal <= 0) return;
-    const row = Math.floor(index / 2);
-    const column = index % 2;
-    const x = row === 5 ? 315 : 75 + column * 482;
-    const y = 650 + row * 120 + (1 - reveal) * 35;
-    const cardWidth = 450;
-    const cardHeight = 100;
-
+  function drawTapIndicator(context, x, y, phase) {
+    const pulse = (Math.sin(phase * 7) + 1) / 2;
     context.save();
-    context.globalAlpha = reveal;
-    drawCard(context, x, y, cardWidth, cardHeight, palette.white, "#dce9df", 22);
-    roundedRect(context, x + 20, y + 20, 60, 60, 18);
-    context.fillStyle = index % 2 ? "#fff3d4" : palette.paleGreen;
+    context.globalAlpha = 0.65 + pulse * 0.3;
+    context.beginPath();
+    context.arc(x, y, 24 + pulse * 9, 0, Math.PI * 2);
+    context.strokeStyle = palette.gold;
+    context.lineWidth = 8;
+    context.stroke();
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + 13, y + 34);
+    context.lineTo(x + 22, y + 26);
+    context.lineTo(x + 34, y + 44);
+    context.lineTo(x + 42, y + 39);
+    context.lineTo(x + 29, y + 21);
+    context.lineTo(x + 45, y + 17);
+    context.closePath();
+    context.fillStyle = palette.white;
+    context.strokeStyle = palette.deepGreen;
+    context.lineWidth = 4;
     context.fill();
-    context.fillStyle = index % 2 ? "#9c7118" : palette.green;
-    context.font = "800 25px Arial, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(String(index + 1).padStart(2, "0"), x + 50, y + 50);
-
-    const fontSize = fitFont(context, label, 330, 29, 22);
-    context.fillStyle = palette.ink;
-    context.textAlign = "left";
-    context.font = `800 ${fontSize}px Arial, sans-serif`;
-    context.fillText(label, x + 98, y + 52, 330);
-    context.fillStyle = palette.muted;
-    context.font = "600 15px Arial, sans-serif";
-    context.fillText("VTC · NITA · SITE-TRAINED ARTISAN", x + 98, y + 79, 330);
+    context.stroke();
     context.restore();
+  }
+
+  function drawField(context, x, y, fieldWidth, label, value, accent = false) {
+    drawCard(
+      context,
+      x,
+      y,
+      fieldWidth,
+      108,
+      accent ? "#f0f8f2" : "#f8faf8",
+      accent ? "#b9d8c3" : "#dce9df",
+      20,
+    );
+    drawText(context, label, x + 24, y + 30, "700 17px Arial, sans-serif", palette.muted, {
+      align: "left",
+      maxWidth: fieldWidth - 48,
+    });
+    drawText(context, value, x + 24, y + 74, "800 25px Arial, sans-serif", palette.ink, {
+      align: "left",
+      maxWidth: fieldWidth - 48,
+    });
+  }
+
+  function drawHook(context, sceneProgress, elapsed) {
+    drawBackground(context, elapsed, true);
+    const reveal = easeOut(sceneProgress / 0.2);
+    drawBrandMark(context, 225, true, 1.05);
+    drawText(context, "STEP 1 · WELCOME & MISSION", width / 2, 480, "800 23px Arial, sans-serif", palette.paleGold, { alpha: reveal });
+    drawText(context, "Certified VTC & Site-Trained", width / 2, 595, "800 57px Arial, sans-serif", palette.white, { alpha: reveal, maxWidth: 970 });
+    drawText(context, "Artisans", width / 2, 690, "800 94px Arial, sans-serif", palette.gold, { alpha: reveal, maxWidth: 970 });
+    drawText(context, "VTC Graduates · NITA Trade-Tested · Hands-On", width / 2, 805, "700 31px Arial, sans-serif", "#e7f2e9", { alpha: reveal, maxWidth: 950 });
+    drawText(context, "A trusted local connection across Ol Kalou & Nyandarua.", width / 2, 875, "600 25px Arial, sans-serif", "#c5dfce", { alpha: reveal, maxWidth: 950 });
+
+    const areaReveal = easeOut((sceneProgress - 0.24) / 0.36);
+    context.save();
+    context.globalAlpha = areaReveal;
+    drawCard(context, 80, 1050, 920, 475, "#fffdf7", "#ead8a8", 34);
+    drawText(context, "LOCAL ARTISANS · NINE SERVICE AREAS", width / 2, 1120, "800 25px Arial, sans-serif", "#8a6a22", { maxWidth: 850 });
+    [0, 3, 6].map((start) => promoConfig.areas.slice(start, start + 3).join(" · ")).forEach((areaGroup, index) => {
+      drawText(context, areaGroup, width / 2, 1210 + index * 86, "800 25px Arial, sans-serif", palette.ink, { maxWidth: 850 });
+    });
+    context.restore();
+    drawText(context, "Skilled hands, close to home.", width / 2, 1640, "700 31px Arial, sans-serif", palette.gold, { alpha: reveal, maxWidth: 900 });
+    if (sceneProgress > 0.62) drawTapIndicator(context, 875, 1640, elapsed);
   }
 
   function drawBookingDashboard(context, sceneProgress, elapsed) {
     drawBackground(context, elapsed, false);
-    drawBrandMark(context, 145, false, 0.72);
-    drawText(context, "CUSTOMER BOOKING", width / 2, 270, "800 48px Arial, sans-serif", palette.ink, { maxWidth: 960 });
-    drawText(context, "Choose an artisan in Ol Kalou or Nyandarua", width / 2, 320, "500 27px Arial, sans-serif", palette.muted, { maxWidth: 930 });
+    drawStepHeader(context, 2, "CUSTOMER TRADE & MAP BOOKING", "HOME · /");
+    drawCard(context, 55, 270, 970, 1460, palette.white, "#dce9df", 36);
+    drawText(context, "NO LOGIN REQUIRED · 11 VTC TRADES", width / 2, 335, "800 26px Arial, sans-serif", palette.green);
+    drawText(context, "CHOOSE A SERVICE CATEGORY", 95, 400, "700 18px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
+    drawCard(context, 88, 430, 904, 105, "#eaf4ec", "#b9d8c3", 22);
+    drawText(context, "Plumbing & Pipe Fitting", 125, 475, "800 31px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 800 });
+    drawText(context, "Electrical & Solar Installation  ·  +9 more trades", 125, 510, "600 18px Arial, sans-serif", palette.green, { align: "left", maxWidth: 800 });
 
-    drawCard(context, 45, 370, 990, 1190, palette.white, "#dce9df", 36);
-    drawText(context, "11 SKILLED TRADES · NO LOGIN REQUIRED", width / 2, 435, "800 29px Arial, sans-serif", palette.green, { maxWidth: 900 });
-    drawText(context, "SELECT YOUR COUNTY / TOWN", 105, 520, "700 20px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
-    drawCard(context, 82, 550, 916, 75, "#f7faf6", "#dce9df", 18);
-    drawText(context, "Ol Kalou Town · Nyandarua  ▾", 115, 588, "800 29px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
-    promoConfig.trades.forEach((trade, index) => {
-      drawTradeCard(context, trade, index, sceneProgress);
-    });
-    const wardReveal = easeOut((sceneProgress - 0.46) / 0.3);
+    drawText(context, "OL KALOU & NYANDARUA SERVICE MAP", 100, 590, "800 19px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
+    drawCard(context, 88, 620, 904, 420, "#e7efe4", "#cbdccf", 24);
     context.save();
-    context.globalAlpha = wardReveal;
-    drawCard(context, 82, 1380, 916, 160, "#fff8e6", "#ead8a8", 22);
-    drawText(context, "LOCAL ARTISANS SERVING", 120, 1415, "700 16px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 800 });
-    drawText(context, "Ol Kalou Town · Rurii · Passenga · Gichungo · Captain", width / 2, 1460, "800 19px Arial, sans-serif", palette.ink, { maxWidth: 850 });
-    drawText(context, "Kaimbaga · Mirangine · Engineer · Nyahururu", width / 2, 1500, "800 19px Arial, sans-serif", palette.ink, { maxWidth: 850 });
+    roundedRect(context, 102, 634, 876, 392, 18);
+    context.clip();
+    context.fillStyle = "#e7efe4";
+    context.fillRect(102, 634, 876, 392);
+    context.strokeStyle = "#fdfcf5";
+    context.lineWidth = 18;
+    context.beginPath();
+    context.moveTo(90, 960);
+    context.bezierCurveTo(300, 880, 360, 750, 565, 780);
+    context.bezierCurveTo(740, 805, 800, 700, 1000, 680);
+    context.stroke();
+    context.lineWidth = 9;
+    context.beginPath();
+    context.moveTo(140, 660);
+    context.bezierCurveTo(300, 820, 380, 860, 430, 1025);
+    context.moveTo(580, 640);
+    context.bezierCurveTo(570, 755, 720, 875, 940, 980);
+    context.stroke();
+    context.strokeStyle = "#a9c8d1";
+    context.lineWidth = 12;
+    context.beginPath();
+    context.moveTo(115, 785);
+    context.bezierCurveTo(340, 730, 665, 990, 970, 850);
+    context.stroke();
+    context.fillStyle = "#6c9e74";
+    [
+      [260, 730], [355, 910], [690, 880], [825, 765], [530, 945],
+    ].forEach(([x, y]) => {
+      context.beginPath();
+      context.arc(x, y, 13, 0, Math.PI * 2);
+      context.fill();
+    });
     context.restore();
+    drawCard(context, 575, 642, 380, 65, palette.white, "#cbdccf", 17);
+    drawText(context, "📍 USE MY LOCATION", 765, 675, "800 18px Arial, sans-serif", palette.green, { maxWidth: 350 });
+    drawCard(context, 128, 935, 305, 55, palette.deepGreen, palette.deepGreen, 16);
+    drawText(context, "OL KALOU TOWN · PIN DROPPED", 280, 963, "800 14px Arial, sans-serif", palette.white, { maxWidth: 280 });
+
+    drawField(context, 88, 1070, 904, "CUSTOMER PHONE · PRIVATE UNTIL UNLOCKED", "07XX XXX XXX");
+    drawField(context, 88, 1200, 904, "DESCRIBE THE JOB", "Burst pipe near water tank · Needs repair today");
+    drawCard(context, 170, 1360, 740, 112, palette.emerald, palette.emerald, 25);
+    drawText(context, "REQUEST A LOCAL ARTISAN", width / 2, 1416, "800 30px Arial, sans-serif", palette.white, { maxWidth: 700 });
+    drawText(context, "Your phone number stays private until a verified artisan unlocks the job.", width / 2, 1570, "600 20px Arial, sans-serif", palette.muted, { maxWidth: 850 });
+
+    if (sceneProgress < 0.28) drawTapIndicator(context, 775, 465, elapsed);
+    else if (sceneProgress < 0.70) drawTapIndicator(context, 790, 675, elapsed);
+    else drawTapIndicator(context, 825, 1415, elapsed);
+  }
+
+  function drawDirectoryAndTracker(context, sceneProgress, elapsed) {
+    drawBackground(context, elapsed, false);
+    drawStepHeader(context, 3, "VERIFIED DIRECTORY & JOB TRACKER", "/DIRECTORY · /TRACK");
+    drawCard(context, 55, 270, 970, 620, palette.white, "#dce9df", 34);
+    drawText(context, "BROWSE VERIFIED LOCAL ARTISANS", 100, 335, "800 25px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 850 });
+    drawCard(context, 88, 370, 904, 75, "#f7faf6", "#dce9df", 18);
+    drawText(context, "FILTER BY TRADE  ·  PLUMBING", 120, 408, "800 19px Arial, sans-serif", palette.green, { align: "left", maxWidth: 820 });
+    drawCard(context, 88, 465, 904, 145, "#ffffff", "#e5ebe6", 20);
+    drawText(context, "✓ KAZIPRO VERIFIED", 130, 500, "800 16px Arial, sans-serif", palette.green, { align: "left", maxWidth: 800 });
+    drawText(context, "Peter Maina · VTC Graduate / NITA Certified", 130, 545, "800 24px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
+    drawText(context, "Plumbing & Pipe Fitting · Ol Kalou Town · Rurii", 130, 580, "600 17px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 820 });
+    drawCard(context, 88, 630, 904, 145, "#ffffff", "#e5ebe6", 20);
+    drawText(context, "✓ KAZIPRO VERIFIED", 130, 665, "800 16px Arial, sans-serif", palette.green, { align: "left", maxWidth: 800 });
+    drawText(context, "Mary Wanjiku · On-Site / Apprenticeship Trained", 130, 710, "800 22px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
+    drawText(context, "Electrical & Solar Installation · Passenga", 130, 745, "600 17px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 820 });
+    drawText(context, "FILTER BY WARD  ·  RURII", 110, 835, "800 18px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 800 });
+
+    drawCard(context, 55, 930, 970, 790, palette.white, "#dce9df", 34);
+    drawText(context, "TRACK YOUR REQUEST", 100, 1005, "800 25px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 850 });
+    drawText(context, "Enter your booking phone and tracking code", 100, 1050, "600 18px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
+    drawField(context, 88, 1085, 904, "BOOKING PHONE NUMBER", "07XX XXX XXX");
+    drawField(context, 88, 1210, 904, "TRACKING CODE", "OK-4821");
+    drawCard(context, 235, 1345, 610, 90, palette.emerald, palette.emerald, 22);
+    drawText(context, "CHECK JOB STATUS", width / 2, 1390, "800 25px Arial, sans-serif", palette.white, { maxWidth: 580 });
+    drawText(context, "LIVE REQUEST STATUS", 105, 1495, "800 17px Arial, sans-serif", palette.green, { align: "left", maxWidth: 800 });
+    drawText(context, "Submitted     ✓ Artisan connected     ○ Completed", width / 2, 1550, "800 20px Arial, sans-serif", palette.ink, { maxWidth: 880 });
+    drawText(context, "Plumbing · Rurii · Your number stays private until an artisan connects.", width / 2, 1630, "600 17px Arial, sans-serif", palette.muted, { maxWidth: 870 });
+
+    if (sceneProgress < 0.48) drawTapIndicator(context, 850, 408, elapsed);
+    else drawTapIndicator(context, 810, 1390, elapsed);
   }
 
   function drawKpi(context, x, y, label, value, accent) {
@@ -241,107 +337,137 @@
 
   function drawFundiPortal(context, sceneProgress, elapsed) {
     drawBackground(context, elapsed, true);
-    drawBrandMark(context, 140, true, 0.72);
-    drawText(context, "LOCAL ARTISAN PORTAL", width / 2, 260, "800 48px Arial, sans-serif", palette.white, { maxWidth: 960 });
-    drawKpi(context, 70, 315, "OL KALOU JOB LEADS", "08", palette.green);
-    drawKpi(context, 390, 315, "TRIAL CREDITS", "02", "#b68729");
-    drawKpi(context, 710, 315, "CONTACTS UNLOCKED", "01", palette.green);
+    drawStepHeader(context, 4, "ARTISAN PORTAL & LEAD UNLOCK", "/FUNDIS", true);
+    drawKpi(context, 70, 270, "MATCHING JOB ALERTS", "08", palette.green);
+    drawKpi(context, 390, 270, "FREE TRIAL CREDITS", "02", "#b68729");
+    drawKpi(context, 710, 270, "UNLOCKED CONTACTS", "01", palette.green);
 
-    drawCard(context, 58, 495, 964, 1060, "#ffffff", "#dce9df", 36);
-    drawText(context, "NEW CUSTOMER LEAD", 105, 555, "800 25px Arial, sans-serif", palette.green, { align: "left", maxWidth: 870 });
-    drawText(context, "Plumbing · Rurii", 105, 615, "800 39px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 850 });
-    drawText(context, "Burst pipe near water tank. Needs urgent repair today.", 105, 680, "600 25px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 850 });
-    drawCard(context, 95, 735, 890, 145, "#f7faf6", "#e0e9e1", 22);
-    drawText(context, "CUSTOMER PHONE · PRIVATE UNTIL UNLOCKED", 135, 780, "700 19px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 810 });
-    drawText(context, "07XX XXX XXX", 135, 832, "800 36px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 810 });
+    drawCard(context, 58, 445, 964, 165, "#f2f8f3", "#b9d8c3", 28);
+    drawText(context, "WELCOME BACK · PETER MAINA", 100, 493, "800 24px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 860 });
+    drawText(context, "0700 000 000  ·  ✓ VERIFIED VTC / NITA ARTISAN", 100, 545, "700 19px Arial, sans-serif", palette.green, { align: "left", maxWidth: 860 });
+    drawText(context, "Secure login with your phone number and 4-digit PIN.", 100, 580, "600 16px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 860 });
 
-    drawCard(context, 95, 915, 890, 180, "#fff8e6", "#ead8a8", 22);
-    drawText(context, "SAFARICOM M-PESA PAYBILL", 135, 955, "800 20px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 810 });
-    drawText(context, "Paybill 522522  ·  Account 7971204", 135, 1010, "800 27px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 810 });
-    drawText(context, "Unlock with a trial credit or M-Pesa", 135, 1055, "600 20px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 810 });
+    drawCard(context, 58, 640, 964, 1010, "#ffffff", "#dce9df", 34);
+    drawText(context, "NEW CUSTOMER LEAD · RURII", 100, 700, "800 22px Arial, sans-serif", palette.green, { align: "left", maxWidth: 870 });
+    drawText(context, "Plumbing & Pipe Fitting", 100, 755, "800 36px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 870 });
+    drawText(context, "Burst pipe near water tank · Needs repair today", 100, 805, "600 19px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 870 });
+    drawCard(context, 90, 840, 900, 118, "#f7faf6", "#e0e9e1", 20);
+    drawText(context, "CUSTOMER PHONE · PRIVATE UNTIL UNLOCKED", 125, 878, "700 16px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 820 });
+    drawText(context, "07XX XXX XXX", 125, 922, "800 31px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
 
-    const unlockReveal = easeOut((sceneProgress - 0.48) / 0.2);
+    drawCard(context, 90, 988, 425, 190, "#eff7f0", "#b9d8c3", 22);
+    drawText(context, "OPTION 1 · TRIAL CREDIT", 125, 1030, "800 17px Arial, sans-serif", palette.green, { align: "left", maxWidth: 350 });
+    drawText(context, "Use 1 of your 2 free credits", 125, 1085, "800 21px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 350 });
+    drawText(context, "Unlock a customer contact", 125, 1130, "600 16px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 350 });
+    drawCard(context, 535, 988, 455, 190, "#fff8e6", "#ead8a8", 22);
+    drawText(context, "OPTION 2 · M-PESA TOP-UP", 570, 1030, "800 17px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 370 });
+    drawText(context, "Paybill 522522", 570, 1080, "800 25px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 370 });
+    drawText(context, "Account 7971204", 570, 1124, "700 21px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 370 });
+    drawText(context, "Submit receipt code for approval", 570, 1155, "600 14px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 370 });
+
+    const unlockReveal = easeOut((sceneProgress - 0.58) / 0.25);
     context.save();
     context.globalAlpha = 1 - unlockReveal;
-    roundedRect(context, 170, 1130, 740, 100, 25);
-    context.fillStyle = palette.emerald;
-    context.fill();
-    drawText(context, "UNLOCK CUSTOMER · KES 50", width / 2, 1180, "800 28px Arial, sans-serif", palette.white, { maxWidth: 680 });
+    drawCard(context, 170, 1220, 740, 100, palette.emerald, palette.emerald, 25);
+    drawText(context, "UNLOCK CUSTOMER CONTACT", width / 2, 1270, "800 27px Arial, sans-serif", palette.white, { maxWidth: 700 });
     context.restore();
     context.save();
     context.globalAlpha = unlockReveal;
-    drawCard(context, 95, 1140, 890, 290, "#eaf4ec", "#b9d8c3", 26);
-    drawText(context, "CONTACT UNLOCKED · DEMO CONTACT", 540, 1185, "800 20px Arial, sans-serif", palette.green, { maxWidth: 800 });
-    drawText(context, "0700 000 000", 540, 1245, "800 39px Arial, sans-serif", palette.ink, { maxWidth: 800 });
-    drawCard(context, 140, 1300, 365, 82, palette.green, palette.green, 18);
-    drawCard(context, 575, 1300, 365, 82, "#fff8e6", "#ead8a8", 18);
-    drawText(context, "CALL NOW", 322, 1341, "800 23px Arial, sans-serif", palette.white, { maxWidth: 300 });
-    drawText(context, "WHATSAPP", 757, 1341, "800 23px Arial, sans-serif", "#725513", { maxWidth: 300 });
+    drawCard(context, 90, 1235, 900, 340, "#eaf4ec", "#b9d8c3", 26);
+    drawText(context, "CONTACT UNLOCKED · DEMO NUMBER", width / 2, 1285, "800 20px Arial, sans-serif", palette.green, { maxWidth: 820 });
+    drawText(context, "0700 XXX XXX", width / 2, 1350, "800 43px Arial, sans-serif", palette.ink, { maxWidth: 820 });
+    drawCard(context, 145, 1420, 360, 82, palette.green, palette.green, 18);
+    drawCard(context, 575, 1420, 360, 82, "#fff8e6", "#ead8a8", 18);
+    drawText(context, "CALL NOW", 325, 1461, "800 23px Arial, sans-serif", palette.white, { maxWidth: 320 });
+    drawText(context, "WHATSAPP", 755, 1461, "800 23px Arial, sans-serif", "#725513", { maxWidth: 320 });
     context.restore();
-  }
 
-  function drawTradeBar(context, y, label, percent, sceneProgress) {
-    drawText(context, label, 120, y, "700 22px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 450 });
-    drawCard(context, 120, y + 20, 840, 25, "#e8eee8", "#e8eee8", 13);
-    roundedRect(context, 120, y + 20, 840 * percent * easeOut(sceneProgress), 25, 13);
-    context.fillStyle = palette.green;
-    context.fill();
-    drawText(context, `${Math.round(percent * 100)}%`, 970, y + 12, "800 19px Arial, sans-serif", palette.green, { align: "right", maxWidth: 70 });
+    if (sceneProgress < 0.24) drawTapIndicator(context, 805, 540, elapsed);
+    else if (sceneProgress < 0.67) drawTapIndicator(context, 525, 1270, elapsed);
+    else if (unlockReveal > 0) drawTapIndicator(context, 800, 1460, elapsed);
   }
 
   function drawAdminDashboard(context, sceneProgress, elapsed) {
     drawBackground(context, elapsed, false);
-    drawBrandMark(context, 145, false, 0.72);
-    drawText(context, "ADMIN ANALYTICS", width / 2, 270, "800 48px Arial, sans-serif", palette.ink, { maxWidth: 960 });
-    drawKpi(context, 70, 325, "VERIFIED LOCAL ARTISANS", "06", palette.green);
-    drawKpi(context, 390, 325, "ACTIVE LOCAL LEADS", "08", "#b68729");
-    drawKpi(context, 710, 325, "VTC TRADES", "11", palette.green);
+    drawStepHeader(context, 5, "ADMIN CONTROL & LOCAL PARTNERS", "/ADMIN · /POSTER");
+    drawKpi(context, 70, 270, "CUSTOMER LEADS", "08", palette.green);
+    drawKpi(context, 390, 270, "VERIFIED ARTISANS", "06", "#b68729");
+    drawKpi(context, 710, 270, "PWA APP INSTALLS", "12", palette.green);
 
-    drawCard(context, 65, 510, 950, 690, palette.white, "#dce9df", 34);
-    drawText(context, "TOP REQUESTED TRADES", 115, 570, "800 31px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 850 });
-    drawTradeBar(context, 665, "Plumbing & Water", 0.28, sceneProgress);
-    drawTradeBar(context, 785, "Electrical & Solar", 0.24, sceneProgress);
-    drawTradeBar(context, 905, "Welding & Fabrication", 0.19, sceneProgress);
-    drawTradeBar(context, 1025, "Construction & Mechanics", 0.16, sceneProgress);
+    drawCard(context, 60, 445, 960, 365, palette.white, "#dce9df", 30);
+    drawText(context, "PENDING M-PESA PAYBILL CONFIRMATION", 100, 495, "800 20px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 860 });
+    drawCard(context, 90, 530, 900, 118, "#fff8e6", "#ead8a8", 20);
+    drawText(context, "CODE · SL89K2M1P0", 125, 568, "800 21px Arial, sans-serif", "#8a6a22", { align: "left", maxWidth: 820 });
+    drawText(context, "KES 500 · 5 lead credits · Account 7971204", 125, 610, "700 19px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
+    drawCard(context, 105, 680, 400, 78, palette.emerald, palette.emerald, 18);
+    drawCard(context, 575, 680, 400, 78, "#e2f5e8", "#b9d8c3", 18);
+    drawText(context, "APPROVE & CREDIT", 305, 719, "800 19px Arial, sans-serif", palette.white, { maxWidth: 360 });
+    drawText(context, "WHATSAPP ALERT", 775, 719, "800 19px Arial, sans-serif", palette.green, { maxWidth: 360 });
 
-    const badgeReveal = easeOut((sceneProgress - 0.48) / 0.3);
-    context.save();
-    context.globalAlpha = badgeReveal;
-    drawCard(context, 170, 1285, 740, 145, "#eaf4ec", "#b9d8c3", 30);
-    drawText(context, "✓  INSTALLABLE MOBILE APP (PWA)", width / 2, 1358, "800 30px Arial, sans-serif", palette.green, { maxWidth: 690 });
-    context.restore();
-    drawText(context, "Serving Ol Kalou & Nyandarua, from any device.", width / 2, 1510, "600 24px Arial, sans-serif", palette.muted, { maxWidth: 900 });
+    drawCard(context, 60, 840, 960, 355, palette.white, "#dce9df", 30);
+    drawText(context, "OL KALOU SHOP SPONSOR BANNERS", 100, 895, "800 23px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 860 });
+    drawCard(context, 90, 930, 900, 150, "#f7faf6", "#dce9df", 20);
+    drawText(context, "OL KALOU HARDWARE", 125, 975, "800 25px Arial, sans-serif", palette.ink, { align: "left", maxWidth: 820 });
+    drawText(context, "Quality mabati, cement & plumbing supplies · ACTIVE", 125, 1020, "600 18px Arial, sans-serif", palette.muted, { align: "left", maxWidth: 820 });
+    drawCard(context, 105, 1095, 400, 68, palette.green, palette.green, 18);
+    drawCard(context, 575, 1095, 400, 68, "#f0f8f2", "#b9d8c3", 18);
+    drawText(context, "MANAGE BANNER", 305, 1129, "800 18px Arial, sans-serif", palette.white, { maxWidth: 360 });
+    drawText(context, "ADD LOCAL SPONSOR", 775, 1129, "800 18px Arial, sans-serif", palette.green, { maxWidth: 360 });
+
+    drawCard(context, 60, 1225, 960, 380, "#eaf4ec", "#b9d8c3", 30);
+    drawText(context, "TOOLS FOR THE WHOLE COMMUNITY", width / 2, 1280, "800 22px Arial, sans-serif", palette.green, { maxWidth: 860 });
+    drawCard(context, 90, 1320, 420, 190, palette.white, "#dce9df", 22);
+    drawText(context, "INSTALL KAZIPRO APP", 300, 1370, "800 22px Arial, sans-serif", palette.ink, { maxWidth: 380 });
+    drawText(context, "Fast access · Progressive Web App", 300, 1415, "600 16px Arial, sans-serif", palette.muted, { maxWidth: 370 });
+    drawText(context, "✓ Add to Home Screen", 300, 1465, "800 18px Arial, sans-serif", palette.green, { maxWidth: 370 });
+    drawCard(context, 570, 1320, 420, 190, "#fff8e6", "#ead8a8", 22);
+    drawText(context, "PRINT THE QR POSTER", 780, 1370, "800 22px Arial, sans-serif", palette.ink, { maxWidth: 380 });
+    drawText(context, "Share trusted local skills offline", 780, 1415, "600 16px Arial, sans-serif", palette.muted, { maxWidth: 370 });
+    drawText(context, "A4 · /poster · SCAN TO BOOK", 780, 1465, "800 18px Arial, sans-serif", "#8a6a22", { maxWidth: 370 });
+    drawText(context, "Admins can approve receipt codes, manage sponsors, and notify customers in one tap.", width / 2, 1665, "600 19px Arial, sans-serif", palette.muted, { maxWidth: 900 });
+
+    if (sceneProgress < 0.32) drawTapIndicator(context, 405, 720, elapsed);
+    else if (sceneProgress < 0.64) drawTapIndicator(context, 790, 1129, elapsed);
+    else drawTapIndicator(context, 855, 1465, elapsed);
   }
 
   function drawCallToAction(context, sceneProgress, elapsed) {
     drawBackground(context, elapsed, false);
-    const reveal = easeOut(sceneProgress / 0.34);
-    const cardY = 300 + (1 - reveal) * 60;
+    const reveal = easeOut(sceneProgress / 0.3);
+    const cardY = 215 + (1 - reveal) * 55;
     context.save();
     context.globalAlpha = reveal;
-    roundedRect(context, 75, cardY, 930, 1300, 54);
+    roundedRect(context, 65, cardY, 950, 1450, 54);
     context.fillStyle = palette.emerald;
     context.fill();
     context.restore();
 
-    drawBrandMark(context, cardY + 190, true, 1.05);
-    drawText(context, "Your trusted local artisan is", width / 2, cardY + 470, "700 42px Arial, sans-serif", "#e6f1e8", { alpha: reveal, maxWidth: 850 });
-    drawText(context, "just a few taps away.", width / 2, cardY + 540, "800 58px Arial, sans-serif", palette.white, { alpha: reveal, maxWidth: 870 });
+    drawBrandMark(context, cardY + 155, true, 1.05);
+    drawText(context, "STEP 6 · YOUR LOCAL CONNECTION STARTS HERE", width / 2, cardY + 365, "800 21px Arial, sans-serif", palette.paleGold, { alpha: reveal, maxWidth: 900 });
+    drawText(context, "Trusted skills are", width / 2, cardY + 470, "700 43px Arial, sans-serif", "#e6f1e8", { alpha: reveal, maxWidth: 850 });
+    drawText(context, "just a few taps away.", width / 2, cardY + 535, "800 57px Arial, sans-serif", palette.white, { alpha: reveal, maxWidth: 870 });
 
-    const url = promoConfig.url;
-    const urlSize = fitFont(context, url, 820, 56, 32);
-    drawText(context, url, width / 2, cardY + 740, `800 ${urlSize}px Arial, sans-serif`, palette.gold, { alpha: reveal, maxWidth: 850 });
+    const url = `${promoConfig.url.replace(/\/+$/, "")}/`;
+    const urlSize = fitFont(context, url, 870, 52, 30);
+    drawText(context, url, width / 2, cardY + 700, `800 ${urlSize}px Arial, sans-serif`, palette.gold, { alpha: reveal, maxWidth: 900 });
 
-    const buttonPulse = 1 + Math.sin(elapsed * 4) * 0.012;
-    const buttonWidth = 730 * buttonPulse;
-    const buttonHeight = 160 * buttonPulse;
-    roundedRect(context, (width - buttonWidth) / 2, cardY + 860, buttonWidth, buttonHeight, 36);
+    const buttonPulse = 1 + Math.sin(elapsed * 4) * 0.009;
+    const buttonWidth = 790 * buttonPulse;
+    const buttonHeight = 136 * buttonPulse;
+    roundedRect(context, (width - buttonWidth) / 2, cardY + 820, buttonWidth, buttonHeight, 32);
     context.fillStyle = palette.gold;
     context.fill();
-    drawText(context, "Book an artisan or", width / 2, cardY + 910, "800 39px Arial, sans-serif", palette.deepGreen, { alpha: reveal, maxWidth: 680 });
-    drawText(context, "Register Today!", width / 2, cardY + 968, "800 46px Arial, sans-serif", palette.deepGreen, { alpha: reveal, maxWidth: 680 });
-    drawText(context, "CERTIFIED VTC · NITA · SITE-TRAINED", width / 2, cardY + 1130, "700 24px Arial, sans-serif", "#d4e8d9", { alpha: reveal, maxWidth: 850 });
-    drawText(context, "OL KALOU & NYANDARUA", width / 2, 1740, "700 25px Arial, sans-serif", palette.green, { alpha: reveal, maxWidth: 850 });
+    drawText(context, "BOOK A TRUSTED ARTISAN TODAY", width / 2, cardY + 888, "800 31px Arial, sans-serif", palette.deepGreen, { alpha: reveal, maxWidth: 740 });
+
+    const artisanWidth = 790;
+    roundedRect(context, (width - artisanWidth) / 2, cardY + 1000, artisanWidth, 136, 32);
+    context.fillStyle = palette.white;
+    context.fill();
+    drawText(context, "VTC / SITE ARTISANS", width / 2, cardY + 1050, "800 27px Arial, sans-serif", palette.green, { alpha: reveal, maxWidth: 740 });
+    drawText(context, "REGISTER FREE!", width / 2, cardY + 1100, "800 30px Arial, sans-serif", palette.deepGreen, { alpha: reveal, maxWidth: 740 });
+    drawText(context, "Certified VTC · NITA · Site-Trained", width / 2, cardY + 1230, "700 22px Arial, sans-serif", "#d4e8d9", { alpha: reveal, maxWidth: 850 });
+    drawText(context, "OL KALOU & NYANDARUA · LOCAL SKILLS, REAL CONNECTIONS", width / 2, cardY + 1320, "700 18px Arial, sans-serif", palette.gold, { alpha: reveal, maxWidth: 880 });
+    if (sceneProgress > 0.55) drawTapIndicator(context, 885, cardY + 888, elapsed);
   }
 
   function drawFrame(context, elapsed, duration) {
@@ -353,6 +479,7 @@
     const scenes = [
       (localProgress) => drawHook(context, localProgress, elapsed),
       (localProgress) => drawBookingDashboard(context, localProgress, elapsed),
+      (localProgress) => drawDirectoryAndTracker(context, localProgress, elapsed),
       (localProgress) => drawFundiPortal(context, localProgress, elapsed),
       (localProgress) => drawAdminDashboard(context, localProgress, elapsed),
       (localProgress) => drawCallToAction(context, localProgress, elapsed),
@@ -652,6 +779,9 @@
 
   button.addEventListener("click", generateVideo);
   durationSelect.addEventListener("change", () => {
-    placeholderDuration.textContent = `Minimum ${durationSelect.value} seconds · Vertical 9:16`;
+    const duration = Number(durationSelect.value);
+    placeholderDuration.textContent = duration === 60
+      ? "Full Platform Walkthrough · Vertical 9:16"
+      : `${duration}-second social highlight · Vertical 9:16`;
   });
 })();
