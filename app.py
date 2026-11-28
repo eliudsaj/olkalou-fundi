@@ -37,6 +37,7 @@ from flask_wtf.csrf import CSRFProtect, generate_csrf
 from sqlalchemy import event, func, inspect, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
@@ -116,6 +117,23 @@ def normalize_database_url(database_url):
     )
 
 
+def format_kenyan_whatsapp_phone(phone):
+    digits = re.sub(r"\D", "", phone or "")
+    if re.fullmatch(r"(?:07|01)\d{8}", digits):
+        return f"254{digits[1:]}"
+    if re.fullmatch(r"254[17]\d{8}", digits):
+        return digits
+    return ""
+
+
+def build_whatsapp_url(phone, message):
+    destination = format_kenyan_whatsapp_phone(phone) if phone else ""
+    if phone and not destination:
+        return ""
+    recipient = f"/{destination}" if destination else "/"
+    return f"https://wa.me{recipient}?{urlencode({'text': message})}"
+
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-prod")
 database_url = os.getenv("DATABASE_URL", "sqlite:///olkalou.db")
@@ -142,6 +160,11 @@ app.config["ALLOW_ADMIN_ACTIONS"] = (
     os.getenv("ALLOW_ADMIN_ACTIONS", "false").strip().lower() == "true"
 )
 app.config["ADMIN_PASSWORD"] = os.getenv("ADMIN_PASSWORD", "admin1234")
+app.config["ADMIN_WHATSAPP_PHONE"] = os.getenv("ADMIN_WHATSAPP_PHONE", "").strip()
+if app.config["ADMIN_WHATSAPP_PHONE"] and not format_kenyan_whatsapp_phone(
+    app.config["ADMIN_WHATSAPP_PHONE"]
+):
+    logger.warning("ADMIN_WHATSAPP_PHONE is not a valid Kenyan mobile number.")
 app.config["INTASEND_PUBLISHABLE_KEY"] = os.getenv("INTASEND_PUBLISHABLE_KEY", "")
 app.config["INTASEND_SECRET_KEY"] = os.getenv("INTASEND_SECRET_KEY", "")
 app.config["BASE_URL"] = os.getenv(
@@ -177,6 +200,31 @@ if not app.config["DEV_MODE"]:
         ("admin1234", "replace-with-")
     ):
         raise RuntimeError("Set a unique ADMIN_PASSWORD of at least 12 characters before production.")
+
+
+def flash_with_whatsapp(text, phone, whatsapp_message, button_label):
+    whatsapp_url = build_whatsapp_url(phone, whatsapp_message)
+    if not whatsapp_url:
+        flash(text, "success")
+        return
+    flash(
+        {
+            "text": text,
+            "whatsapp_url": whatsapp_url,
+            "button_label": button_label,
+        },
+        "success",
+    )
+
+
+def tracking_whatsapp_url(lead):
+    message = (
+        f"Hi! Saving my KaziPro request details. Tracking code: {lead.tracking_code}. "
+        f"Service: {lead.category} · {lead.area}. Track anytime: "
+        f"{app.config['PUBLIC_SITE_URL']}/track"
+    )
+    return build_whatsapp_url(None, message)
+
 
 db = SQLAlchemy(app)
 csrf = CSRFProtect(app)
@@ -723,13 +771,51 @@ def parse_json_list(value, allowed_values, field_name):
     return [item for item in decoded if isinstance(item, str) and item in allowed_values]
 
 
+def normalized_area_phrase(value):
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", value.lower())).strip()
+
+
+def contains_area_phrase(value, phrase):
+    return bool(
+        re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", value)
+    )
+
+
+def service_area_matches(area, zones):
+    lead_area = normalized_area_phrase(area)
+    if not lead_area:
+        return False
+    lead_parts = [
+        normalized_area_phrase(part)
+        for part in re.split(r"[,/·|]+", area)
+        if normalized_area_phrase(part)
+    ]
+    for zone in zones:
+        zone_area = normalized_area_phrase(zone)
+        if not zone_area:
+            continue
+        zone_parts = [
+            normalized_area_phrase(part)
+            for part in re.split(r"[,/·|]+", zone)
+            if normalized_area_phrase(part)
+        ]
+        if lead_area == zone_area:
+            return True
+        if any(contains_area_phrase(lead_area, part) for part in zone_parts):
+            return True
+        if any(contains_area_phrase(zone_area, part) for part in lead_parts):
+            return True
+    return False
+
+
 def matching_lead_count(fundi):
     query = Lead.query.filter_by(status="open")
     if fundi.trades:
         query = query.filter(Lead.category.in_(fundi.trades))
-    if fundi.zones:
-        query = query.filter(Lead.area.in_(fundi.zones))
-    return query.count()
+    return sum(
+        service_area_matches(lead.area, fundi.zones)
+        for lead in query.all()
+    )
 
 
 def validate_fundi_profile(name, trades, certification, institution, zones):
@@ -1212,7 +1298,11 @@ def capture_marketing_lead():
 @app.get("/confirmation/<reference>")
 def confirmation(reference):
     lead = Lead.query.filter_by(reference=reference.upper()).first_or_404()
-    return render_template("confirmation.html", lead=lead)
+    return render_template(
+        "confirmation.html",
+        lead=lead,
+        tracking_whatsapp_url=tracking_whatsapp_url(lead),
+    )
 
 
 @app.route("/track", methods=["GET", "POST"])
@@ -1254,6 +1344,7 @@ def track():
         status_label=status_label,
         assigned_fundi=assigned_fundi,
         lookup_error=lookup_error,
+        tracking_whatsapp_url=tracking_whatsapp_url(lead) if lead else "",
         sponsor_ads=active_sponsor_ads("track_middle"),
     )
 
@@ -1467,7 +1558,21 @@ def submit_paybill_payment():
             flash("That M-Pesa transaction code has already been submitted.", "error")
             return redirect(url_for("fundis") + "#paybill")
         raise
-    flash("Payment code submitted. Your credits will be added after admin verification.", "success")
+    receipt_message = (
+        "Habari Admin, please review my KaziPro M-Pesa Paybill payment.\n"
+        f"Service Pro: {fundi.fundi_name or 'Name not provided'}\n"
+        f"Transaction code: {submission.mpesa_code}\n"
+        f"Amount: KES {submission.amount_kes} · "
+        f"Package: {submission.credits_requested} credit(s)\n"
+        f"Paybill 522522 · Account 7971204\n"
+        f"Portal: {app.config['PUBLIC_SITE_URL'].rstrip('/')}/fundis"
+    )
+    flash_with_whatsapp(
+        "Payment code submitted. Your credits will be added after admin verification.",
+        app.config["ADMIN_WHATSAPP_PHONE"] or None,
+        receipt_message,
+        "Notify Admin on WhatsApp for Fast Approval",
+    )
     return redirect(url_for("fundis") + "#paybill")
 
 
@@ -1554,9 +1659,15 @@ def api_leads():
     query = Lead.query.filter_by(status="open")
     category = request.args.get("category", "")
     area = request.args.get("area", "")
-    if category in CATEGORIES:
+    alerts_only = request.args.get("alerts") == "1"
+    if alerts_only:
+        if fundi.verified and fundi.trades:
+            query = query.filter(Lead.category.in_(fundi.trades))
+        else:
+            query = query.filter(Lead.id == -1)
+    elif category in CATEGORIES:
         query = query.filter_by(category=category)
-    if area in AREAS:
+    if not alerts_only and area in AREAS:
         query = query.filter_by(area=area)
 
     leads = query.order_by(Lead.created_at.desc()).all()
@@ -1564,6 +1675,15 @@ def api_leads():
     for lead in leads:
         unlocked = Unlock.query.filter_by(fundi_id=fundi.id, lead_id=lead.id).first()
         used_spots = Unlock.query.filter_by(lead_id=lead.id).count()
+        matches_profile = (
+            fundi.verified
+            and lead.category in fundi.trades
+            and service_area_matches(lead.area, fundi.zones)
+        )
+        if alerts_only and (
+            not matches_profile or unlocked or used_spots >= MAX_UNLOCKS_PER_LEAD
+        ):
+            continue
         item = {
             "id": lead.id,
             "reference": lead.reference,
@@ -1577,6 +1697,7 @@ def api_leads():
             "unlocked": unlocked is not None,
             "customer_phone": lead.customer_phone if unlocked else mask_phone(lead.customer_phone),
             "can_unlock": fundi.verified and (unlocked is not None or used_spots < MAX_UNLOCKS_PER_LEAD),
+            "matches_profile": matches_profile,
         }
         payload.append(item)
     return jsonify(leads=payload, credits=fundi.credits, verified=fundi.verified)
@@ -1785,6 +1906,25 @@ def payment_webhook():
     return jsonify(message="Payment verified and customer unlocked."), 200
 
 
+def new_lead_whatsapp_message(lead):
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    return (
+        f"🔔 NEW KAZIPRO LEAD: {lead.category} needed in {lead.area} "
+        f"({lead.urgency}). Log in now to unlock customer contact before another "
+        f"Pro takes it 👉 {site_url}/fundis"
+    )
+
+
+def customer_whatsapp_message(lead, fundi):
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    pro_name = fundi.fundi_name or "a verified Service Pro"
+    return (
+        f"Good news {lead.customer_name}! Verified Service Pro {pro_name} has accepted "
+        f"your {lead.category} request (Ref: {lead.reference}) and will contact you "
+        f"shortly. Track anytime: {site_url}/track"
+    )
+
+
 @app.route("/admin", methods=["GET", "POST"])
 @limiter.limit("5 per minute", methods=["POST"])
 def admin():
@@ -1811,8 +1951,54 @@ def admin():
     if not session.get("is_admin"):
         return render_template("admin.html", is_admin=False, is_demo_admin=False)
 
-    leads = Lead.query.order_by(Lead.created_at.desc()).all()
+    leads = (
+        Lead.query.options(selectinload(Lead.unlocks).selectinload(Unlock.fundi))
+        .order_by(Lead.created_at.desc())
+        .all()
+    )
     fundis = Fundi.query.order_by(Fundi.created_at.desc()).all()
+    can_send_whatsapp = bool(
+        app.config["ALLOW_ADMIN_ACTIONS"] and not session.get("is_demo_admin")
+    )
+    pro_whatsapp_by_lead = {}
+    customer_whatsapp_by_lead = {}
+    if can_send_whatsapp:
+        for lead in leads:
+            if lead.status == "open":
+                pro_alerts = []
+                message = new_lead_whatsapp_message(lead)
+                for fundi in fundis:
+                    if (
+                        fundi.verified
+                        and lead.category in fundi.trades
+                        and service_area_matches(lead.area, fundi.zones)
+                    ):
+                        whatsapp_url = build_whatsapp_url(fundi.phone, message)
+                        if whatsapp_url:
+                            pro_alerts.append(
+                                {
+                                    "name": fundi.fundi_name or fundi.phone,
+                                    "url": whatsapp_url,
+                                }
+                            )
+                pro_whatsapp_by_lead[lead.id] = pro_alerts
+
+            customer_alerts = []
+            for unlock in lead.unlocks:
+                fundi = unlock.fundi
+                if not fundi or not fundi.verified:
+                    continue
+                whatsapp_url = build_whatsapp_url(
+                    lead.customer_phone, customer_whatsapp_message(lead, fundi)
+                )
+                if whatsapp_url:
+                    customer_alerts.append(
+                        {
+                            "name": fundi.fundi_name or "Verified Service Pro",
+                            "url": whatsapp_url,
+                        }
+                    )
+            customer_whatsapp_by_lead[lead.id] = customer_alerts
     pending_paybill_payments = []
     sponsors = []
     if app.config["ALLOW_ADMIN_ACTIONS"] and not session.get("is_demo_admin"):
@@ -1884,6 +2070,9 @@ def admin():
         leads=leads,
         fundis=fundis,
         pending_paybill_payments=pending_paybill_payments,
+        can_send_whatsapp=can_send_whatsapp,
+        pro_whatsapp_by_lead=pro_whatsapp_by_lead,
+        customer_whatsapp_by_lead=customer_whatsapp_by_lead,
         sponsors=sponsors,
         sponsor_placements=SPONSOR_PLACEMENTS,
         stats=stats,
@@ -2083,7 +2272,19 @@ def admin_paybill_payment(payment_id, action):
             result_message += f" One credit was used to unlock lead {lead.reference}."
 
     db.session.commit()
-    flash(result_message, "success")
+    receipt_message = (
+        f"Good news {fundi.fundi_name or 'Service Pro'}! Your M-Pesa Paybill "
+        f"522522 payment of KES {payment.amount_kes} (code {payment.mpesa_code}) "
+        f"has been approved. Your current KaziPro balance is {fundi.credits} "
+        f"lead credit(s). Account 7971204. Log in: "
+        f"{app.config['PUBLIC_SITE_URL'].rstrip('/')}/fundis"
+    )
+    flash_with_whatsapp(
+        result_message,
+        fundi.phone,
+        receipt_message,
+        "Send WhatsApp Receipt to Pro",
+    )
     return redirect(url_for("admin") + "#paybill-verification")
 
 
@@ -2143,7 +2344,21 @@ def admin_verify_fundi(fundi_id):
             message += " 2 trial credits granted."
         if granted_referral_credit:
             message += " The referring Service Pro received 1 bonus credit."
-    flash(message, "success")
+    if verified:
+        receipt_message = (
+            f"Habari {fundi.fundi_name or 'Service Pro'}! Your KaziPro Service Pro "
+            f"profile is verified. You can now browse jobs and unlock customer contacts. "
+            f"Your current balance is {fundi.credits} lead credit(s). Log in: "
+            f"{app.config['PUBLIC_SITE_URL'].rstrip('/')}/fundis"
+        )
+        flash_with_whatsapp(
+            message,
+            fundi.phone,
+            receipt_message,
+            "Send WhatsApp Receipt to Pro",
+        )
+    else:
+        flash(message, "success")
     return redirect(url_for("admin") + "#fundis")
 
 

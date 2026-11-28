@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from html import unescape
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
@@ -17,6 +18,7 @@ os.environ.update(
         "INTASEND_TEST_MODE": "true",
         "ALLOW_ADMIN_ACTIONS": "true",
         "ADMIN_PASSWORD": "PaybillTestAdminPassword2026!",
+        "ADMIN_WHATSAPP_PHONE": "0711111222",
         "SECRET_KEY": "paybill-tests-secret-key-long-enough-123456789",
         "BASE_URL": "http://127.0.0.1:5000",
     }
@@ -32,16 +34,31 @@ from app import (
     Unlock,
     VisitLog,
     app,
+    build_whatsapp_url,
     db,
+    format_kenyan_whatsapp_phone,
     limiter,
     normalize_database_url,
     seed_database,
+    service_area_matches,
 )
 
 app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 
 
 class PaybillWorkflowTests(unittest.TestCase):
+    def test_whatsapp_helpers_format_numbers_and_match_service_areas(self):
+        self.assertEqual(format_kenyan_whatsapp_phone("0712 345 678"), "254712345678")
+        self.assertEqual(format_kenyan_whatsapp_phone("+254112345678"), "254112345678")
+        self.assertEqual(format_kenyan_whatsapp_phone("12345"), "")
+        message = "KaziPro job: plumbing & solar — near you"
+        whatsapp_url = build_whatsapp_url("0112345678", message)
+        self.assertEqual(urlsplit(whatsapp_url).path, "/254112345678")
+        self.assertEqual(parse_qs(urlsplit(whatsapp_url).query)["text"][0], message)
+        self.assertTrue(service_area_matches("Kahawa Sukari, Kiambu", ["Kiambu"]))
+        self.assertTrue(service_area_matches("Nairobi Westlands", ["Westlands"]))
+        self.assertFalse(service_area_matches("Mombasa", ["Nakuru"]))
+
     def test_postgres_urls_use_psycopg_driver_and_keep_supported_options(self):
         normalized = normalize_database_url(
             "postgres://dbuser:dbpass@neon.example/service"
@@ -125,6 +142,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         confirmation = client.get(booking.headers["Location"])
         self.assertEqual(confirmation.status_code, 200)
         self.assertIn(b"Kahawa Sukari, Kiambu", confirmation.data)
+        self.assertIn(b"Send Details to My WhatsApp (Save Ref Code)", confirmation.data)
+        self.assertIn(b"https://wa.me/?text=Hi%21+Saving+my+KaziPro", confirmation.data)
         match = re.search(rb"OK-\d{4}", confirmation.data)
         self.assertIsNotNone(match)
         tracking_code = match.group().decode()
@@ -141,6 +160,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             data={"csrf_token": token, "phone": "0712345678", "tracking_code": tracking_code},
         )
         self.assertIn(b"Submitted", submitted.data)
+        self.assertIn(b"Send Details to My WhatsApp (Save Ref Code)", submitted.data)
 
         self.login_fundi()
         with app.app_context():
@@ -233,8 +253,11 @@ class PaybillWorkflowTests(unittest.TestCase):
         response = admin.post(
             f"/admin/fundis/{referred_id}/verify",
             data={"csrf_token": token, "verified": "true"},
+            follow_redirects=True,
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Send WhatsApp Receipt to Pro", response.data)
+        self.assertIn(b"https://wa.me/254712345000?text=Habari+", response.data)
         with app.app_context():
             self.assertEqual(
                 Fundi.query.filter_by(phone="0700000000").one().credits,
@@ -381,6 +404,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         demo_token, dashboard = self.csrf_token(demo_client, "/admin")
         self.assertNotIn(b"SL89K2M1P0", dashboard)
+        self.assertIn(b"WhatsApp dispatch disabled in read-only demo", dashboard)
+        self.assertNotIn(b"wa.me/254712345890", dashboard)
         self.assertEqual(
             demo_client.post(
                 f"/admin/paybill/{payment_ids['SL89K2M1P0']}/approve",
@@ -402,6 +427,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         admin_token, dashboard = self.csrf_token(admin_client, "/admin")
         self.assertIn(b"Pending M-Pesa Paybill Confirmations", dashboard)
         self.assertIn(b"Approve &amp; Credit Service Pro", dashboard)
+        self.assertIn(b"Alert Pro on WhatsApp", dashboard)
+        self.assertIn(b"https://wa.me/254700000000?text=%F0%9F%94%94+", dashboard)
         self.assertEqual(
             admin_client.post(
                 f"/admin/paybill/{payment_ids['SL89K2M1P0']}/approve"
@@ -415,6 +442,8 @@ class PaybillWorkflowTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertIn(b"2 credit(s) added", approved.data)
+        self.assertIn(b"Send WhatsApp Receipt to Pro", approved.data)
+        self.assertIn(b"https://wa.me/254700000000?text=Good+news+", approved.data)
         direct_unlock = admin_client.post(
             f"/admin/paybill/{payment_ids['AB12CD34EF']}/approve",
             data={"csrf_token": admin_token},
@@ -440,6 +469,9 @@ class PaybillWorkflowTests(unittest.TestCase):
                 ManualPayment.query.filter_by(mpesa_code="ZX98YU76TR").one().status,
                 "rejected",
             )
+        admin_dashboard = admin_client.get("/admin")
+        self.assertIn(b"Notify Customer on WhatsApp", admin_dashboard.data)
+        self.assertIn(b"https://wa.me/254712345890?text=Good+news+", admin_dashboard.data)
         unlocked_lead = next(
             item for item in self.fundi_client.get("/api/leads").json["leads"]
             if item["id"] == self.lead_id
@@ -473,6 +505,15 @@ class PaybillWorkflowTests(unittest.TestCase):
         service_worker = client.get("/sw.js")
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
+        self.assertIn(b"notificationclick", service_worker.data)
+        self.assertIn(b"kazipro-static-v3", service_worker.data)
+        self.login_fundi()
+        portal = self.fundi_client.get("/fundis")
+        self.assertIn(b"Enable Browser Job Alerts", portal.data)
+        alert_leads = self.fundi_client.get("/api/leads?alerts=1").get_json()["leads"]
+        self.assertTrue(alert_leads)
+        self.assertTrue(all(lead["matches_profile"] for lead in alert_leads))
+        self.assertTrue(all(not lead["unlocked"] for lead in alert_leads))
         self.assertIn(b"/admin", service_worker.data)
         self.assertIn(b"offline.html", service_worker.data)
 

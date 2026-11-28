@@ -65,16 +65,20 @@
 
   window.addEventListener("appinstalled", recordPwaInstall);
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch((error) => {
-        console.error("Service worker registration failed:", error);
-      });
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.error("Service worker registration failed:", error);
     });
   }
 
   let selectedLeadId = null;
   let selectedTrade = "";
   const board = document.getElementById("lead-board");
+  const jobAlertsButton = document.getElementById("enable-job-alerts");
+  const jobAlertsStatus = document.getElementById("job-alert-status");
+  const fundiId = board?.dataset.fundiId;
+  const jobAlertsEnabledKey = fundiId ? `kazipro-job-alerts:${fundiId}:enabled` : "";
+  const jobAlertsSeenKey = fundiId ? `kazipro-job-alerts:${fundiId}:seen` : "";
+  let checkingJobAlerts = false;
   const modal = document.getElementById("unlock-modal");
   const creditCount = document.getElementById("credit-count");
 
@@ -195,6 +199,128 @@
     } catch (exception) {
       error.textContent = exception.message;
       error.classList.remove("hidden");
+    }
+  }
+
+  function jobAlertsEnabled() {
+    try {
+      return Boolean(jobAlertsEnabledKey) &&
+        window.localStorage.getItem(jobAlertsEnabledKey) === "true";
+    } catch (error) {
+      console.error("Could not read browser job alert settings:", error);
+      return false;
+    }
+  }
+
+  function updateJobAlertsButton() {
+    if (!jobAlertsButton) return;
+    jobAlertsButton.textContent = jobAlertsEnabled()
+      ? "Disable Browser Job Alerts"
+      : "Enable Browser Job Alerts";
+  }
+
+  async function checkForNewJobAlerts(notifyExisting = false) {
+    if (
+      !jobAlertsEnabled() ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted" ||
+      !("serviceWorker" in navigator) ||
+      checkingJobAlerts
+    ) {
+      return;
+    }
+    checkingJobAlerts = true;
+    try {
+      const response = await fetch("/api/leads?alerts=1");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not check for new jobs.");
+      const jobs = data.leads || [];
+      const previousRaw = window.localStorage.getItem(jobAlertsSeenKey);
+      const previous = new Set(previousRaw ? JSON.parse(previousRaw) : []);
+      const newJobs = previousRaw === null && notifyExisting
+        ? jobs
+        : jobs.filter((job) => !previous.has(String(job.id)));
+      jobs.forEach((job) => previous.add(String(job.id)));
+      if (newJobs.length) {
+        const details = newJobs
+          .slice(0, 3)
+          .map((job) => `${job.category} · ${job.area}`)
+          .join("\n");
+        const extraJobs = newJobs.length > 3 ? `\n+ ${newJobs.length - 3} more` : "";
+        const registration = await navigator.serviceWorker.ready;
+        await registration.showNotification(
+          newJobs.length === 1 ? "New KaziPro job near you" : `${newJobs.length} new KaziPro jobs`,
+          {
+            body: `${details}${extraJobs}`,
+            icon: "/static/icons/app-icon-192.png",
+            badge: "/static/icons/app-icon-192.png",
+            tag: "kazipro-matching-jobs",
+            data: { url: "/fundis" },
+          },
+        );
+        if (jobAlertsStatus) {
+          jobAlertsStatus.textContent = `${newJobs.length} new matching job${newJobs.length === 1 ? "" : "s"} found.`;
+        }
+      } else if (jobAlertsStatus) {
+        jobAlertsStatus.textContent = "Browser alerts are on. New matching jobs are checked while this portal is open.";
+      }
+      window.localStorage.setItem(jobAlertsSeenKey, JSON.stringify([...previous].slice(-500)));
+    } catch (error) {
+      console.error("Browser job alert check failed:", error);
+      if (jobAlertsStatus) jobAlertsStatus.textContent = "Could not check job alerts. Try refreshing the portal.";
+    } finally {
+      checkingJobAlerts = false;
+    }
+  }
+
+  if (jobAlertsButton) {
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+      jobAlertsButton.disabled = true;
+      if (jobAlertsStatus) jobAlertsStatus.textContent = "This browser does not support local job notifications.";
+    } else {
+      updateJobAlertsButton();
+      jobAlertsButton.addEventListener("click", async () => {
+        if (jobAlertsEnabled()) {
+          try {
+            window.localStorage.removeItem(jobAlertsEnabledKey);
+            jobAlertsButton.textContent = "Enable Browser Job Alerts";
+            if (jobAlertsStatus) jobAlertsStatus.textContent = "Browser job alerts are disabled.";
+          } catch (error) {
+            console.error("Could not disable browser job alerts:", error);
+          }
+          return;
+        }
+        jobAlertsButton.disabled = true;
+        try {
+          if (Notification.permission === "denied") {
+            if (jobAlertsStatus) jobAlertsStatus.textContent = "Notifications are blocked for this site. Allow them in your browser settings first.";
+            return;
+          }
+          const permission = Notification.permission === "granted"
+            ? "granted"
+            : await Notification.requestPermission();
+          if (permission !== "granted") {
+            if (jobAlertsStatus) jobAlertsStatus.textContent = "Allow notifications in your browser settings to receive job alerts.";
+            return;
+          }
+          window.localStorage.setItem(jobAlertsEnabledKey, "true");
+          updateJobAlertsButton();
+          if (jobAlertsStatus) jobAlertsStatus.textContent = "Browser alerts are on. Checking for matching jobs...";
+          await checkForNewJobAlerts(true);
+        } catch (error) {
+          console.error("Could not enable browser job alerts:", error);
+          if (jobAlertsStatus) jobAlertsStatus.textContent = "Browser job alerts could not be enabled.";
+        } finally {
+          jobAlertsButton.disabled = false;
+        }
+      });
+      if (jobAlertsEnabled()) checkForNewJobAlerts();
+      window.setInterval(() => {
+        if (document.visibilityState === "visible") checkForNewJobAlerts();
+      }, 60_000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") checkForNewJobAlerts();
+      });
     }
   }
 

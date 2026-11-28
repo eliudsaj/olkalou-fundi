@@ -94,6 +94,16 @@
     <article class="kpi-card"><span class="kpi-icon {% if fundi.verified %}kpi-mint{% else %}kpi-gold{% endif %}">✓</span><div><span class="kpi-label">Profile status</span><strong class="status-kpi">{{ "Verified" if fundi.verified else "In review" }}</strong><small>{{ "Service Pro profile approved" if fundi.verified else "Admin review needed to unlock" }}</small></div></article>
   </div>
 
+  <section class="job-alert-settings mt-5" aria-labelledby="job-alert-title">
+    <div>
+      <p class="section-kicker">OPTIONAL PWA NOTIFICATIONS</p>
+      <h2 id="job-alert-title">Hear about matching jobs sooner</h2>
+      <p class="muted mt-1 text-sm">Alerts check for new trade and area matches while this portal is open or when you return to it. They do not run while the app is fully closed.</p>
+      <p id="job-alert-status" class="job-alert-status" aria-live="polite"></p>
+    </div>
+    <button id="enable-job-alerts" class="button button-outline" type="button">Enable Browser Job Alerts</button>
+  </section>
+
   {% if not fundi.verified %}<div class="notice notice-warn mt-5">Your account is waiting for admin verification. You can browse jobs, but can’t unlock customer numbers yet.</div>{% endif %}
 
   <div class="portal-tools mt-6">
@@ -237,7 +247,7 @@
         <select id="filter-area"><option value="">All areas</option>{% for area in areas %}<option>{{ area }}</option>{% endfor %}</select>
       </label>
     </div>
-    <div id="lead-board" class="mt-4 grid gap-4 lg:grid-cols-2" aria-live="polite"></div>
+    <div id="lead-board" class="mt-4 grid gap-4 lg:grid-cols-2" data-fundi-id="{{ fundi.id }}" aria-live="polite"></div>
     <div id="lead-empty" class="empty-state mt-4 hidden">No jobs match those filters yet. Check back soon.</div>
     <div id="lead-error" class="notice notice-error mt-4 hidden" role="alert"></div>
   </section>

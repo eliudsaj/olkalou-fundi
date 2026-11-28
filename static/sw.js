@@ -1,4 +1,4 @@
-const CACHE_NAME = "kazipro-static-v2";
+const CACHE_NAME = "kazipro-static-v3";
 const OFFLINE_URL = "/static/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
@@ -33,6 +33,22 @@ self.addEventListener("activate", (event) => {
         ),
       )
       .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const target = new URL("/fundis", self.location.origin);
+      const existingClient = clients.find(
+        (client) => new URL(client.url).origin === self.location.origin,
+      );
+      if (existingClient) {
+        return existingClient.navigate(target.href).then(() => existingClient.focus());
+      }
+      return self.clients.openWindow(target.href);
+    }),
   );
 });
 

@@ -183,7 +183,7 @@
   <section id="leads" class="admin-section scroll-mt-5">
     <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
     <div class="table-wrap mt-4">
-      <table><thead><tr><th>Job &amp; location</th><th>Customer contact</th><th>Status</th><th>Unlocks</th><th>Manage</th></tr></thead>
+      <table><thead><tr><th>Job &amp; location</th><th>Customer contact</th><th>Status</th><th>Unlocks</th><th>WhatsApp dispatch</th><th>Manage</th></tr></thead>
       <tbody>
       {% for lead in leads %}
         <tr>
@@ -191,6 +191,27 @@
           <td>{{ lead.customer_name }}<small>{{ mask_phone(lead.customer_phone) if (is_demo_admin or not allow_admin_actions) else lead.customer_phone }}</small></td>
           <td><span class="status-pill status-{{ lead.status }}">{{ lead.status|title }}</span></td>
           <td>{{ lead.unlocks|length }} / 3</td>
+          <td class="dispatch-cell">
+            {% if can_send_whatsapp %}
+              {% set pro_alerts = pro_whatsapp_by_lead.get(lead.id, []) %}
+              {% set customer_alerts = customer_whatsapp_by_lead.get(lead.id, []) %}
+              {% if pro_alerts %}
+                <strong>Matching verified Pros</strong>
+                {% for alert in pro_alerts %}
+                  <span>{{ alert.name }}</span>
+                  <a class="table-action whatsapp-table-action" href="{{ alert.url }}" target="_blank" rel="noopener noreferrer">Alert Pro on WhatsApp</a>
+                {% endfor %}
+              {% elif lead.status == "open" %}
+                <span class="muted">No verified Pro matches this trade and area.</span>
+              {% endif %}
+              {% for alert in customer_alerts %}
+                <strong>{{ alert.name }}</strong>
+                <a class="table-action whatsapp-table-action" href="{{ alert.url }}" target="_blank" rel="noopener noreferrer">Notify Customer on WhatsApp</a>
+              {% endfor %}
+            {% else %}
+              <span class="muted">WhatsApp dispatch disabled in read-only demo.</span>
+            {% endif %}
+          </td>
           <td class="actions-cell">
             {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
               <form method="post" action="{{ url_for('admin_lead_status', lead_id=lead.id) }}">
@@ -204,7 +225,7 @@
             {% endif %}
           </td>
         </tr>
-      {% else %}<tr><td colspan="5" class="empty-cell">No leads yet.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="6" class="empty-cell">No leads yet.</td></tr>{% endfor %}
       </tbody></table>
     </div>
   </section>

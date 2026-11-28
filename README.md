@@ -71,6 +71,8 @@ The shared page layout includes Open Graph and Twitter Card metadata with the co
 
 The app serves an installable web manifest at `/manifest.json`, a root-scoped service worker at `/sw.js`, and lightweight 192×192, 512×512, and Apple touch icons. Android/Chromium browsers can show the install prompt; iPhone visitors get the Safari **Share → Add to Home Screen** tip. The service worker caches only static files and a small offline page; admin, Service Pro, API, and other dynamic/private pages are never cached.
 
+Logged-in Service Pros can optionally enable browser job alerts. The portal checks matching open trade/area leads on load and while the page is visible, then asks the service worker to display a local notification. Browsers do not deliver these alerts while the app is fully closed; no push subscription or paid SMS service is used.
+
 Visits to `/`, `/fundis`, and `/promo` are recorded with UTM source/campaign, a mobile/desktop classification, a referrer origin, and a daily salted SHA-256 visitor hash. Raw IP addresses and browser identifiers are not stored. Promo share links use channel-specific `utm_source` values. Visitors can also submit a CSRF-protected callback request from the home page; admins can review traffic totals and source/device breakdowns and download customer/callback contacts at `/admin/export-leads.csv`. Read-only demo admins receive masked phone numbers in that CSV.
 
 Authentication and public submission endpoints are rate-limited per client IP. The default `RATELIMIT_STORAGE_URI=memory://` is suitable for a single app process; use a shared Redis URI when running multiple workers or instances so counters are shared across them.
@@ -88,6 +90,8 @@ To accept live STK Push payments, set `DEV_MODE=false` and `INTASEND_TEST_MODE=f
 ## Manual M-Pesa Paybill
 
 Service Pros can pay through Safaricom Lipa na M-Pesa **Paybill 522522**, **Account 7971204**, then submit the 10-character transaction code and sender phone in the Service Pro portal. Packages are KES 50 for 1 credit, KES 100 for 2 credits, or KES 200 for 5 credits. A Service Pro may optionally attach an available job; after approval, one purchased credit unlocks that job if the profile is verified and a spot remains. Any unused credits stay in the account balance.
+
+After submission, the portal offers a pre-filled WhatsApp message to send the receipt details to the admin. Set the optional `ADMIN_WHATSAPP_PHONE` environment variable to a Kenyan mobile number (`07...`, `01...`, or `254...`) to open that chat directly; if unset, WhatsApp opens its contact picker with the message ready.
 
 Submissions remain pending until an administrator matches the code and amount against the Safaricom Paybill statement. Use the private admin password to approve or reject them; the public demo-admin login stays read-only. Set `ALLOW_ADMIN_ACTIONS=true` to enable authenticated admin actions. The Render Blueprint enables this toggle while keeping demo logins read-only. Never approve a code based only on the Service Pro's submission.
 
