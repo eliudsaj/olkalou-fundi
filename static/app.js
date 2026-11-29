@@ -13,15 +13,14 @@
       });
     });
   });
-  const installButtons = [
-    document.getElementById("install-app-header"),
-    document.getElementById("install-app-footer"),
-  ].filter(Boolean);
+  const navInstallButton = document.getElementById("nav-install-btn");
+  const installButtons = [document.getElementById("install-app-footer")].filter(Boolean);
   const iosInstallTip = document.getElementById("ios-install-tip");
   const installPromptCard = document.getElementById("install-prompt-card");
   const installPromptAction = document.getElementById("install-prompt-action");
   const installPromptInstructions = document.getElementById("install-prompt-instructions");
   const installPromptDismiss = document.getElementById("install-prompt-dismiss");
+  const installGuideDialog = document.getElementById("install-guide-dialog");
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const installSessionKey = "kazipro-install-prompt-hidden-session";
   const installDismissedKey = "kazipro-install-prompt-dismissed-at";
@@ -30,8 +29,10 @@
   let installAutoHideTimer = null;
   let installInstructionsTimer = null;
   let installFadeTimer = null;
+  const standaloneDisplayMode = window.matchMedia?.("(display-mode: standalone)");
   const isStandalone =
-    window.matchMedia?.("(display-mode: standalone)").matches || Boolean(navigator.standalone);
+    standaloneDisplayMode?.matches ||
+    window.navigator.standalone === true;
 
   async function recordPwaInstall() {
     try {
@@ -102,7 +103,25 @@
     installAutoHideTimer = window.setTimeout(() => hideInstallCard(), 10_000);
   }
 
-  async function triggerInstallPrompt() {
+  function syncNavInstallVisibility() {
+    if (navInstallButton) {
+      navInstallButton.hidden =
+        standaloneDisplayMode?.matches || window.navigator.standalone === true;
+    }
+  }
+
+  async function triggerInstallPrompt(source = "popup") {
+    if (!deferredInstallPrompt && source === "header") {
+      if (installGuideDialog) {
+        if (typeof installGuideDialog.showModal === "function") {
+          installGuideDialog.showModal();
+        } else {
+          installGuideDialog.setAttribute("open", "");
+        }
+      }
+      return;
+    }
+
     window.clearTimeout(installAutoHideTimer);
     if (!deferredInstallPrompt) {
       if (installPromptInstructions) {
@@ -129,6 +148,7 @@
     }
   }
 
+  syncNavInstallVisibility();
   if (isStandalone) {
     hideInstallCard({ installed: true });
     recordPwaInstall();
@@ -155,15 +175,22 @@
   });
 
   installButtons.forEach((button) => {
-    button.addEventListener("click", triggerInstallPrompt);
+    button.addEventListener("click", () => triggerInstallPrompt());
   });
 
+  navInstallButton?.addEventListener("click", () => triggerInstallPrompt("header"));
+  if (standaloneDisplayMode?.addEventListener) {
+    standaloneDisplayMode.addEventListener("change", syncNavInstallVisibility);
+  } else {
+    standaloneDisplayMode?.addListener?.(syncNavInstallVisibility);
+  }
   installPromptDismiss?.addEventListener("click", () => {
     hideInstallCard({ dismissed: true });
   });
-  installPromptAction?.addEventListener("click", triggerInstallPrompt);
+  installPromptAction?.addEventListener("click", () => triggerInstallPrompt());
   window.addEventListener("appinstalled", () => {
     recordPwaInstall();
+    syncNavInstallVisibility();
     hideInstallCard({ installed: true });
   });
   if ("serviceWorker" in navigator) {
