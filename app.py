@@ -1590,7 +1590,7 @@ def qr_poster():
     return render_template(
         "poster.html",
         category_catalog=CATEGORY_CATALOG,
-        poster_url=f"{site_url}/?utm_source=poster_qr",
+        poster_url=f"{site_url}/get-help?utm_source=poster_qr",
     )
 
 
@@ -2058,6 +2058,37 @@ def book():
         flash(error, "error")
         return redirect(url_for("home"))
 
+    lead, admin_message = create_customer_lead(
+        category,
+        sub_service,
+        area,
+        urgency,
+        description,
+        name,
+        phone,
+    )
+    whatsapp_url = build_whatsapp_url(
+        app.config["ADMIN_WHATSAPP_PHONE"],
+        admin_message,
+    )
+    if wants_json_response():
+        return jsonify(
+            ok=True,
+            message="Your request is confirmed. KaziPro has notified local artisans.",
+            whatsapp_url=whatsapp_url,
+        )
+    flash_with_whatsapp(
+        "Your request is confirmed. KaziPro has notified local artisans.",
+        app.config["ADMIN_WHATSAPP_PHONE"],
+        admin_message,
+        f"Send Alert to Admin WhatsApp ({app.config['ADMIN_WHATSAPP_PHONE']})",
+        "KaziPro request submitted",
+        f"Your {lead.category} request in {lead.area} was submitted successfully.",
+    )
+    return redirect(url_for("confirmation", reference=lead.reference))
+
+
+def create_customer_lead(category, sub_service, area, urgency, description, name, phone):
     lead = Lead(
         reference=uuid.uuid4().hex[:8].upper(),
         tracking_code=generate_tracking_code(),
@@ -2080,26 +2111,93 @@ def book():
         f"Reference: {lead.tracking_code}\n"
         f"Review requests: {app.config['PUBLIC_SITE_URL'].rstrip('/')}/admin"
     )
-    whatsapp_url = build_whatsapp_url(
-        app.config["ADMIN_WHATSAPP_PHONE"],
-        admin_message,
-    )
     notify_admin_whatsapp(admin_message)
+    return lead, admin_message
+
+
+@app.route("/request", methods=["GET", "POST"])
+@app.route("/get-help", methods=["GET", "POST"])
+@limiter.limit("10 per hour", methods=["POST"])
+def get_help():
+    if request.method == "GET":
+        confirmation_reference = session.pop(
+            "get_help_confirmation_reference", None
+        )
+        confirmation = (
+            Lead.query.filter_by(reference=confirmation_reference).first()
+            if confirmation_reference
+            else None
+        )
+        return render_template(
+            "get_help.html",
+            category_catalog=CATEGORY_CATALOG,
+            service_zones=SERVICE_ZONES,
+            confirmation=confirmation,
+            error_message="",
+        )
+
+    category = request.form.get("category", request.form.get("trade", "")).strip()
+    area = request.form.get("area", request.form.get("location", "")).strip()
+    name = request.form.get("name", request.form.get("customer_name", "")).strip()
+    phone_input = request.form.get(
+        "phone", request.form.get("customer_phone", "")
+    ).strip()
+    description = request.form.get("description", "").strip()
+    if category not in CATEGORY_BY_NAME:
+        error = "Choose one of the service tiles to continue."
+    elif not valid_service_location(area):
+        error = "Enter your town or ward, or choose one of the local area buttons."
+    elif not format_kenyan_whatsapp_phone(phone_input):
+        error = "Enter a valid Kenyan mobile number, such as 0712 345 678."
+    elif len(name) > 80:
+        error = "Your name must be 80 characters or fewer."
+    elif len(description) > 1200:
+        error = "Your description must be 1,200 characters or fewer."
+    else:
+        error = ""
+
+    if error:
+        if wants_json_response():
+            return jsonify(ok=False, error=error), 400
+        return render_template(
+            "get_help.html",
+            category_catalog=CATEGORY_CATALOG,
+            service_zones=SERVICE_ZONES,
+            confirmation=None,
+            error_message=error,
+        ), 400
+
+    normalized_phone = format_kenyan_whatsapp_phone(phone_input)
+    phone = normalize_tracking_phone(normalized_phone)
+    name = name or "Local Customer"
+    sub_service = CATEGORY_BY_NAME[category]["sub_services"][0]
+    description = description or f"{sub_service} requested through KaziPro express booking."
+    lead, admin_message = create_customer_lead(
+        category,
+        sub_service,
+        area,
+        "Today",
+        description,
+        name,
+        phone,
+    )
     if wants_json_response():
         return jsonify(
             ok=True,
-            message="Your request is confirmed. KaziPro has notified local artisans.",
-            whatsapp_url=whatsapp_url,
-        )
-    flash_with_whatsapp(
-        "Your request is confirmed. KaziPro has notified local artisans.",
-        app.config["ADMIN_WHATSAPP_PHONE"],
-        admin_message,
-        f"Send Alert to Admin WhatsApp ({app.config['ADMIN_WHATSAPP_PHONE']})",
-        "KaziPro request submitted",
-        f"Your {lead.category} request in {lead.area} was submitted successfully.",
-    )
-    return redirect(url_for("confirmation", reference=lead.reference))
+            message=(
+                f"Your request is live. Tracking code: {lead.tracking_code}. "
+                "Verified local artisans will contact you shortly."
+            ),
+            tracking_code=lead.tracking_code,
+            track_url=f"{app.config['PUBLIC_SITE_URL'].rstrip('/')}/track",
+            whatsapp_url=build_whatsapp_url(
+                app.config["ADMIN_WHATSAPP_PHONE"],
+                admin_message,
+            ),
+        ), 201
+
+    session["get_help_confirmation_reference"] = lead.reference
+    return redirect(url_for("get_help"))
 
 
 @app.post("/api/bot/create-job")

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#08734d">
+  <meta name="description" content="Request a trusted local artisan in Ol Kalou and Nyandarua with KaziPro.">
+  <title>Get Local Artisan Help | KaziPro</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#173b2d;background:#f4f8f4;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}
+    body{margin:0;min-width:320px}
+    a{color:inherit;text-decoration:none}
+    button,input,textarea{font:inherit}
+    .page{width:min(100%,760px);margin:0 auto;padding:0 16px 36px}
+    .contact-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0}
+    .brand{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:900;letter-spacing:-.04em}
+    .brand-mark{display:grid;width:38px;height:38px;place-items:center;border-radius:13px;background:#08734d;color:#fff;font-size:14px;letter-spacing:0}
+    .contact-actions{display:flex;gap:8px}
+    .contact-link{display:inline-flex;min-height:42px;align-items:center;justify-content:center;gap:6px;border:1px solid #d5e5d9;border-radius:999px;background:#fff;padding:9px 13px;color:#176b4c;font-size:12px;font-weight:800;white-space:nowrap}
+    .contact-link.whatsapp{border-color:#08734d;background:#08734d;color:#fff}
+    .intro{padding:22px 0 16px}
+    .eyebrow{color:#98752c;font-size:10px;font-weight:900;letter-spacing:.14em;text-transform:uppercase}
+    h1{max-width:620px;margin:8px 0 0;color:#173b2d;font-size:clamp(29px,7vw,46px);font-weight:900;letter-spacing:-.055em;line-height:1.04}
+    .intro p{max-width:580px;margin:11px 0 0;color:#63756b;font-size:14px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:13px 0 18px}
+    .step{display:flex;align-items:center;gap:7px;border:1px solid #e1ebe3;border-radius:12px;background:#fff;padding:9px;color:#67766e;font-size:10px;font-weight:800}
+    .step-number{display:grid;width:22px;height:22px;flex:none;place-items:center;border-radius:50%;background:#e8f4eb;color:#08734d;font-size:11px}
+    .booking-card{border:1px solid #deeadf;border-radius:22px;background:#fff;padding:16px;box-shadow:0 14px 42px #1c41250c}
+    .form-step{margin:0;padding:16px 0 17px;border:0;border-bottom:1px solid #edf2ed}
+    .form-step:first-child{padding-top:2px}
+    .form-step:last-of-type{border-bottom:0}
+    .step-title{display:flex;align-items:center;gap:9px;margin:0 0 12px;color:#214533;font-size:15px;font-weight:900}
+    .step-title small{color:#a0813f;font-size:10px;font-weight:900;letter-spacing:.08em}
+    .trade-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .trade-tile{position:relative;display:block;min-width:0;cursor:pointer}
+    .trade-tile input{position:absolute;width:1px;height:1px;opacity:0}
+    .trade-tile-content{display:flex;min-height:72px;align-items:center;gap:10px;border:1px solid #e3ebe3;border-radius:14px;background:#fbfdfb;padding:10px;transition:border-color .15s,background .15s,box-shadow .15s}
+    .trade-tile-icon{display:grid;width:38px;height:38px;flex:none;place-items:center;border-radius:12px;background:#edf6ef;font-size:21px}
+    .trade-tile-content strong{color:#3c5145;font-size:11px;font-weight:850;line-height:1.3}
+    .trade-tile input:checked+.trade-tile-content{border-color:#08734d;background:#eff8f0;box-shadow:0 0 0 2px #08734d1c}
+    .trade-tile input:focus-visible+.trade-tile-content{outline:3px solid #08734d55;outline-offset:2px}
+    .field-label{display:block;color:#43594c;font-size:11px;font-weight:850}
+    .field-input{display:block;width:100%;min-height:48px;margin-top:6px;border:1px solid #dbe5dc;border-radius:12px;background:#fff;padding:11px 12px;color:#183a2c;font-size:14px;outline:none}
+    .field-input:focus{border-color:#16845a;box-shadow:0 0 0 3px #16845a20}
+    .location-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+    .gps-button{min-height:48px;border:1px solid #cfe0d5;border-radius:12px;background:#f7fbf7;padding:9px 12px;color:#176b4c;font-size:11px;font-weight:850;white-space:nowrap;cursor:pointer}
+    .gps-button:disabled{opacity:.6;cursor:wait}
+    .hint{display:block;margin-top:6px;color:#7a8980;font-size:10px;line-height:1.5}
+    .area-chips{display:flex;gap:7px;overflow-x:auto;margin-top:10px;padding:1px 1px 5px;scrollbar-width:thin}
+    .area-chip{flex:none;min-height:36px;border:1px solid #dfe9e0;border-radius:999px;background:#f8fbf8;padding:8px 11px;color:#53675b;font-size:10px;font-weight:800;white-space:nowrap;cursor:pointer}
+    .area-chip:hover,.area-chip:focus-visible{border-color:#08734d;color:#08734d}
+    textarea.field-input{min-height:82px;resize:vertical}
+    .contact-fields{display:grid;gap:11px}
+    .privacy-note{margin:11px 0 0;color:#76857c;font-size:10px;line-height:1.5}
+    .submit-button{display:flex;width:100%;min-height:52px;align-items:center;justify-content:center;gap:8px;margin-top:16px;border:0;border-radius:14px;background:#08734d;padding:13px;color:#fff;font-size:14px;font-weight:900;cursor:pointer}
+    .submit-button:hover{background:#065f46}
+    .submit-button:disabled{opacity:.7;cursor:wait}
+    .form-error{margin:0 0 12px;border:1px solid #efc3bd;border-radius:12px;background:#fff4f2;padding:11px;color:#8e3027;font-size:12px;font-weight:700}
+    .confirmation{border:1px solid #b9ddc0;border-radius:18px;background:#f0faf2;padding:20px;text-align:center}
+    .confirmation-mark{display:grid;width:54px;height:54px;margin:0 auto 10px;place-items:center;border-radius:50%;background:#d9f0df;color:#08734d;font-size:28px;font-weight:900}
+    .confirmation h2{margin:0;color:#17472f;font-size:22px;font-weight:900;letter-spacing:-.04em}
+    .confirmation p{margin:9px auto 0;color:#52705e;font-size:13px;line-height:1.6}
+    .tracking-code{display:inline-block;margin-top:14px;border:1px dashed #7ebd8d;border-radius:11px;background:#fff;padding:10px 16px;color:#08734d;font-size:23px;font-weight:950;letter-spacing:.11em}
+    .confirmation-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:16px}
+    .confirmation-actions a{display:inline-flex;min-height:42px;align-items:center;justify-content:center;border:1px solid #cfe0d5;border-radius:11px;background:#fff;padding:10px 13px;color:#176b4c;font-size:11px;font-weight:850}
+    .footer-note{margin-top:19px;color:#829087;text-align:center;font-size:10px}
+    .smart-alert-toast-region{position:fixed;z-index:10050;top:calc(env(safe-area-inset-top,12px) + 10px);left:12px;right:12px;display:grid;gap:8px;max-width:calc(100vw - 24px);pointer-events:none}
+    .smart-alert-toast{position:relative;display:flex;flex-direction:column;gap:8px;border:1px solid #b8ddc1;border-left:5px solid #17804f;border-radius:15px;background:#f0faf2;padding:12px;color:#145d39;box-shadow:0 12px 36px #12382a2b;pointer-events:auto}
+    .smart-alert-toast.error{border-color:#e8bbb5;border-left-color:#c54438;background:#fff3f1;color:#8e3027}
+    .smart-alert-toast.pending{border-color:#b9d1e8;border-left-color:#3979a8;background:#f1f7fc;color:#244f70}
+    .smart-alert-toast-message{width:100%;margin:0;overflow-wrap:anywhere;font-size:13px;font-weight:800;line-height:1.5}
+    .smart-alert-toast-dismiss{align-self:flex-end;width:40px;height:40px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font-size:22px;cursor:pointer}
+    .smart-alert-whatsapp{display:inline-flex;min-height:40px;align-items:center;justify-content:center;border-radius:10px;background:#08734d;padding:9px 12px;color:#fff;font-size:11px;font-weight:850}
+    @media(min-width:560px){.page{padding-right:22px;padding-left:22px}.booking-card{padding:22px}.trade-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.contact-fields{grid-template-columns:1fr 1fr}.description-field{grid-column:1/-1}}
+    @media(max-width:390px){.page{padding-right:12px;padding-left:12px}.contact-bar{align-items:flex-start}.contact-actions{gap:5px}.contact-link{min-height:38px;padding:8px 9px;font-size:10px}.brand{font-size:15px}.brand-mark{width:34px;height:34px}.step{gap:5px;padding:7px 5px;font-size:9px}.step-number{width:19px;height:19px}.location-row{grid-template-columns:1fr}.gps-button{width:100%}}
+  </style>
+</head>
+<body data-admin-whatsapp-phone="{{ admin_whatsapp_phone }}">
+  <div id="smart-alert-toast-region" class="smart-alert-toast-region" aria-live="polite" aria-relevant="additions"></div>
+  <main class="page">
+    <header class="contact-bar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">KP</span><span>KaziPro</span></div>
+      <div class="contact-actions" aria-label="Contact KaziPro">
+        <a class="contact-link" href="tel:+254729576473">☎ Call KaziPro</a>
+        <a class="contact-link whatsapp" href="https://wa.me/254729576473?text=Habari%20KaziPro%2C%20I%20need%20an%20artisan%20in%20Ol%20Kalou" target="_blank" rel="noopener noreferrer">WhatsApp KaziPro</a>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow">Ol Kalou &amp; Nyandarua · Local help, made simple</div>
+      <h1>Need a trusted artisan?</h1>
+      <p>Choose the skill, tell us where you are, and leave a number. We’ll connect you with a verified local artisan.</p>
+    </section>
+
+    <div class="steps" aria-label="Three quick steps">
+      <div class="step"><span class="step-number">1</span><span>Choose a trade</span></div>
+      <div class="step"><span class="step-number">2</span><span>Pick your area</span></div>
+      <div class="step"><span class="step-number">3</span><span>Leave your number</span></div>
+    </div>
+
+    {% if confirmation %}
+    <section class="confirmation" aria-live="polite">
+      <span class="confirmation-mark" aria-hidden="true">✓</span>
+      <h2>Your request is live</h2>
+      <p>Verified local artisans are reviewing your {{ confirmation.category }} request in {{ confirmation.area }} and will contact you shortly.</p>
+      <span class="tracking-code" aria-label="Your tracking code">{{ confirmation.tracking_code }}</span>
+      <p>Keep this code and your phone number to check the request status.</p>
+      <div class="confirmation-actions">
+        <a href="{{ url_for('track') }}">Track my request</a>
+        <a href="{{ url_for('get_help') }}">Request another artisan</a>
+      </div>
+    </section>
+    {% else %}
+    <form class="booking-card" method="post" action="{{ url_for('get_help') }}" data-ajax-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if error_message %}<p class="form-error" role="alert">{{ error_message }}</p>{% endif %}
+
+      <fieldset class="form-step">
+        <legend class="step-title"><small>01</small> What do you need help with?</legend>
+        <div class="trade-grid">
+          {% set trade_tiles = [
+            ("Plumbing & Pipe Fitting", "Plumbing", "💧"),
+            ("Electrical & Solar Installation", "Solar & Electrical", "☀️"),
+            ("Metalwork, Welding & Fabrication", "Welding", "⚒️"),
+            ("Motor Vehicle & Motorcycle Mechanics", "Mechanics", "🛠️"),
+            ("Carpentry & Joinery", "Carpentry", "🪚"),
+            ("Building & Construction Technology", "Building", "🏠"),
+            ("Fashion Design & Garment Making", "Tailoring", "🧵"),
+            ("Hairdressing & Beauty Therapy", "Hair & Beauty", "💇"),
+            ("Catering, Bakery & Hospitality", "Catering", "🍲"),
+            ("ICT, Electronics & Phone Repair", "ICT & Phone Repair", "📱"),
+            ("Agribusiness & Farm Support", "Farm Support", "🌱")
+          ] %}
+          {% for category, label, icon in trade_tiles %}
+          <label class="trade-tile">
+            <input type="radio" name="category" value="{{ category }}" required {% if request.form.get('category') == category %}checked{% endif %}>
+            <span class="trade-tile-content"><span class="trade-tile-icon" aria-hidden="true">{{ icon }}</span><strong>{{ label }}</strong></span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <fieldset class="form-step">
+        <legend class="step-title"><small>02</small> Where do you need help?</legend>
+        <label class="field-label" for="express-area">Town, estate, or ward</label>
+        <div class="location-row">
+          <input class="field-input" id="express-area" name="area" type="text" list="express-wards" maxlength="120" placeholder="e.g. Ol Kalou Town" autocomplete="address-level2" value="{{ request.form.get('area', '') }}" required>
+          <button class="gps-button" type="button" data-use-my-location data-location-target="express-area" data-location-status="express-location-status">📍 Use My Location</button>
+        </div>
+        <datalist id="express-wards">{% for zone in service_zones %}<option value="{{ zone }}">{% endfor %}</datalist>
+        <span class="hint" id="express-location-status" aria-live="polite">Choose a ward below or use GPS to fill your nearest area.</span>
+        <div class="area-chips" aria-label="Popular service areas">
+          {% for zone in service_zones %}
+          <button class="area-chip" type="button" data-area-chip="{{ zone }}">{{ zone }}</button>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <fieldset class="form-step">
+        <legend class="step-title"><small>03</small> How can we reach you?</legend>
+        <div class="contact-fields">
+          <label class="field-label" for="express-phone">Phone number <span aria-hidden="true">*</span>
+            <input class="field-input" id="express-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0712 345 678" maxlength="16" pattern="(07|01)[0-9]{8}|254[17][0-9]{8}" value="{{ request.form.get('phone', '') }}" required>
+          </label>
+          <label class="field-label" for="express-name">Your name <span class="hint">(optional)</span>
+            <input class="field-input" id="express-name" name="name" type="text" autocomplete="name" maxlength="80" placeholder="e.g. Mary" value="{{ request.form.get('name', '') }}">
+          </label>
+          <label class="field-label description-field" for="express-description">Short description <span class="hint">(optional)</span>
+            <textarea class="field-input" id="express-description" name="description" maxlength="1200" placeholder="What needs fixing or doing?">{{ request.form.get('description', '') }}</textarea>
+          </label>
+        </div>
+        <p class="privacy-note">Your phone number is only shared with a verified artisan who unlocks your job.</p>
+      </fieldset>
+
+      <button class="submit-button" type="submit">Request a trusted artisan <span aria-hidden="true">→</span></button>
+    </form>
+    {% endif %}
+
+    <p class="footer-note">Trusted local connections across Ol Kalou &amp; Nyandarua.</p>
+  </main>
+  <script>
+    document.querySelectorAll("[data-area-chip]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const area = document.getElementById("express-area");
+        const status = document.getElementById("express-location-status");
+        if (!area) return;
+        area.value = button.dataset.areaChip || "";
+        area.dispatchEvent(new Event("input", { bubbles: true }));
+        area.dispatchEvent(new Event("change", { bubbles: true }));
+        if (status) status.textContent = `${area.value} selected.`;
+      });
+    });
+  </script>
+  <script src="{{ url_for('static', filename='app.js', v='16') }}" defer></script>
+</body>
+</html>

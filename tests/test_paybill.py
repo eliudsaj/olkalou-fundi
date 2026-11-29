@@ -55,6 +55,73 @@ app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 
 
 class PaybillWorkflowTests(unittest.TestCase):
+    def test_customer_express_booking_page_and_alias_create_leads(self):
+        client = app.test_client()
+        token, page = self.csrf_token(client, "/get-help")
+        self.assertIn(b"Need a trusted artisan?", page)
+        self.assertIn(b"Plumbing", page)
+        self.assertIn(b"Use My Location", page)
+        self.assertIn(b"Call KaziPro", page)
+        self.assertIn(b"WhatsApp KaziPro", page)
+        self.assertIn(b'href="/get-help"', app.test_client().get("/").data)
+        self.assertEqual(client.get("/request").status_code, 200)
+
+        payload = {
+            "csrf_token": token,
+            "category": "Plumbing & Pipe Fitting",
+            "area": "Ol Kalou Town",
+            "phone": "254712345678",
+        }
+        with patch("app.notify_admin_whatsapp") as notify:
+            response = client.post(
+                "/get-help",
+                data=payload,
+                headers={
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json",
+                },
+            )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.json["ok"])
+        self.assertRegex(response.json["tracking_code"], r"^OK-[A-Z0-9]+$")
+        self.assertEqual(
+            response.json["track_url"],
+            "https://kazipro.elysee.co.ke/track",
+        )
+        self.assertIn(response.json["tracking_code"], response.json["message"])
+        notify.assert_called_once()
+
+        with app.app_context():
+            lead = Lead.query.filter_by(
+                tracking_code=response.json["tracking_code"]
+            ).one()
+            self.assertEqual(lead.category, "Plumbing & Pipe Fitting")
+            self.assertEqual(lead.area, "Ol Kalou Town")
+            self.assertEqual(lead.customer_phone, "0712345678")
+            self.assertEqual(lead.customer_name, "Local Customer")
+
+    def test_customer_express_booking_non_ajax_shows_tracking_confirmation(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/request")
+        with patch("app.notify_admin_whatsapp"):
+            response = client.post(
+                "/request",
+                data={
+                    "csrf_token": token,
+                    "category": "Electrical & Solar Installation",
+                    "area": "Rurii",
+                    "phone": "0712345678",
+                    "name": "Mary",
+                    "description": "A light is not working",
+                },
+                follow_redirects=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Your request is live", response.data)
+        self.assertIn(b"OK-", response.data)
+        self.assertIn(b"Track my request", response.data)
+
     def test_whatsapp_helpers_format_numbers_and_match_service_areas(self):
         self.assertEqual(format_kenyan_whatsapp_phone("0712 345 678"), "254712345678")
         self.assertEqual(format_kenyan_whatsapp_phone("+254112345678"), "254112345678")
@@ -2420,7 +2487,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertIn(b"SCAN TO BOOK", response.data)
         self.assertIn(
-            b'data-qr-url="https://kazipro.elysee.co.ke/?utm_source=poster_qr"',
+            b'data-qr-url="https://kazipro.elysee.co.ke/get-help?utm_source=poster_qr"',
             response.data,
         )
         self.assertIn(b"Print / Save as PDF", response.data)
