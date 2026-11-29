@@ -99,6 +99,12 @@ Submissions remain pending until an administrator matches the code and amount ag
 
 Booking, callback, review, and sponsor creation forms use JSON/fetch submissions when JavaScript is available and show a closable Smart Alert Toast without navigating away. Standard POST/redirect/flash responses remain available when JavaScript is disabled. To send a server-side admin notification for new bookings and callbacks, configure either `CALLMEBOT_API_KEY` or `ADMIN_WEBHOOK_URL` in the private environment. CallMeBot is preferred when both are set; the webhook must use HTTPS and receives a JSON object with `phone` and `message`. Delivery runs asynchronously with a four-second request timeout and does not delay or fail form submissions. The notification includes submitted contact details, so configure only a trusted provider and handle customer data according to the privacy policy.
 
+### WhatsApp bot job creation API
+
+Set a private `WHATSAPP_BOT_SECRET` before enabling the incoming bot endpoint. Send a JSON `POST` to `/api/bot/create-job` with either `Authorization: Bearer <secret>` or `X-Bot-Secret: <secret>`. The endpoint accepts `customer_name`, `customer_phone`, `trade`, `service`, `location`, `urgency`, and `description`; Kenyan phone numbers may use `07...`, `01...`, or `254...`. Trade and service names are matched to the local catalog with a general construction fallback. A successful response is HTTP 201 and includes `job_id`, `reference_code`, `track_url`, and a ready-to-send `reply_message`.
+
+When `WHATSAPP_BOT_WEBHOOK_URL` is configured, each created job asynchronously sends `new_job_lead` notifications to verified artisans matching the trade and to `ADMIN_WHATSAPP_PHONE`. The configured secret is sent as a Bearer token to that outgoing webhook. Without the webhook URL, the job is still saved and the API still returns its confirmation, but no bot lead alerts are sent.
+
 Configure this callback URL in your IntaSend integration:
 
 ```

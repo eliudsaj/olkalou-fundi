@@ -1310,6 +1310,147 @@ class PaybillWorkflowTests(unittest.TestCase):
                     self.assertEqual(paybill_payload["data"]["paybill"], "522522")
                     self.assertEqual(paybill_payload["data"]["account"], "7971204")
 
+    def test_bot_create_job_rejects_missing_or_invalid_secret(self):
+        client = app.test_client()
+        with patch.dict(
+            app.config,
+            {
+                "WHATSAPP_BOT_SECRET": "expected-bot-secret",
+                "WHATSAPP_BOT_WEBHOOK_URL": "",
+            },
+        ):
+            missing_secret = client.post(
+                "/api/bot/create-job",
+                json={"customer_phone": "0712345678"},
+            )
+            invalid_secret = client.post(
+                "/api/bot/create-job",
+                json={"customer_phone": "0712345678"},
+                headers={"Authorization": "Bearer incorrect-secret"},
+            )
+            invalid_header_secret = client.post(
+                "/api/bot/create-job",
+                json={"customer_phone": "0712345678"},
+                headers={"X-Bot-Secret": "incorrect-secret"},
+            )
+
+        for response in (missing_secret, invalid_secret, invalid_header_secret):
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(
+                response.get_json(),
+                {"ok": False, "error": "Unauthorized"},
+            )
+        with app.app_context():
+            self.assertEqual(
+                Lead.query.filter_by(customer_phone="0712345678").count(),
+                0,
+            )
+
+    def test_bot_create_job_persists_lead_and_returns_whatsapp_reply(self):
+        bot_response = Mock(is_redirect=False)
+
+        def run_notification_thread(**thread_args):
+            self.assertTrue(thread_args["daemon"])
+            thread_args["target"](*thread_args["args"])
+            return Mock()
+
+        with patch.dict(
+            app.config,
+            {
+                "WHATSAPP_BOT_SECRET": "bot-create-secret",
+                "WHATSAPP_BOT_WEBHOOK_URL": "https://bot.example/events",
+            },
+        ):
+            with patch("app.threading.Thread", side_effect=run_notification_thread):
+                with patch("app.requests.post", return_value=bot_response) as post:
+                    response = app.test_client().post(
+                        "/api/bot/create-job",
+                        json={
+                            "customer_name": "Mary Wanjiku",
+                            "customer_phone": "+254 712 345 678",
+                            "trade": "PLUMB",
+                            "service": "Leaking pipe / tank repair",
+                            "location": "Ol Kalou Town",
+                            "description": "Kitchen sink pipe leaking, booked via WhatsApp",
+                        },
+                        headers={"X-Bot-Secret": "bot-create-secret"},
+                    )
+
+        self.assertEqual(response.status_code, 201)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertRegex(payload["reference_code"], r"^OK-\d{4}$")
+        self.assertEqual(
+            payload["track_url"], "https://kazipro.elysee.co.ke/track"
+        )
+        self.assertIn("Asante Mary Wanjiku!", payload["reply_message"])
+        self.assertIn("Plumbing & Pipe Fitting in Ol Kalou Town", payload["reply_message"])
+        self.assertIn(payload["reference_code"], payload["reply_message"])
+        self.assertEqual(
+            payload["reply_message"].split("Track anytime: ")[1],
+            payload["track_url"],
+        )
+
+        with app.app_context():
+            lead = db.session.get(Lead, payload["job_id"])
+            self.assertIsNotNone(lead)
+            self.assertEqual(lead.customer_phone, "0712345678")
+            self.assertEqual(lead.category, "Plumbing & Pipe Fitting")
+            self.assertEqual(lead.sub_service, "Pipe Repairs & Leaks")
+            self.assertEqual(lead.area, "Ol Kalou Town")
+            self.assertEqual(lead.urgency, "Today")
+            self.assertEqual(
+                lead.description,
+                "Kitchen sink pipe leaking, booked via WhatsApp",
+            )
+
+        lead_alerts = [
+            call.kwargs["json"]
+            for call in post.call_args_list
+            if call.kwargs["json"]["event"] == "new_job_lead"
+        ]
+        self.assertEqual(
+            {alert["phone"] for alert in lead_alerts},
+            {"254700000000", "254711111222"},
+        )
+        self.assertTrue(
+            all(
+                call.kwargs["headers"]
+                == {"Authorization": "Bearer bot-create-secret"}
+                and call.kwargs["timeout"] == 5
+                for call in post.call_args_list
+            )
+        )
+
+    def test_bot_create_job_defaults_name_and_uses_general_trade_fallback(self):
+        with patch.dict(
+            app.config,
+            {
+                "WHATSAPP_BOT_SECRET": "bot-create-secret",
+                "WHATSAPP_BOT_WEBHOOK_URL": "",
+            },
+        ):
+            response = app.test_client().post(
+                "/api/bot/create-job",
+                json={
+                    "customer_phone": "0112345678",
+                    "trade": "zzqvxx",
+                    "service": "qqzzvv",
+                    "description": "A general service request booked via WhatsApp.",
+                },
+                headers={"Authorization": "Bearer bot-create-secret"},
+            )
+
+        self.assertEqual(response.status_code, 201)
+        payload = response.get_json()
+        self.assertIn("Asante WhatsApp Customer!", payload["reply_message"])
+        with app.app_context():
+            lead = db.session.get(Lead, payload["job_id"])
+            self.assertEqual(lead.customer_phone, "0112345678")
+            self.assertEqual(lead.customer_name, "WhatsApp Customer")
+            self.assertEqual(lead.urgency, "Today")
+            self.assertEqual(lead.category, "Building & Construction Technology")
+
     def test_booking_map_is_homepage_only_and_linked_to_location_input(self):
         client = app.test_client()
         homepage = client.get("/")

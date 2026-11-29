@@ -1,5 +1,7 @@
 import csv
+import difflib
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -305,29 +307,11 @@ def artisan_verified_bot_message(fundi):
     )
 
 
-def dispatch_job_created_notifications(lead):
+def dispatch_new_job_lead_notifications(lead):
     if not app.config["WHATSAPP_BOT_WEBHOOK_URL"]:
         return
     site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
     tracking_code = lead.tracking_code or lead.reference
-    customer_message = (
-        f"Habari {lead.customer_name}! Your {lead.category} request in {lead.area} "
-        f"is confirmed. Ref: {tracking_code}. Track it here: {site_url}/track"
-    )
-    dispatch_whatsapp_bot_notification(
-        "job_created",
-        lead.customer_phone,
-        lead.customer_name,
-        customer_message,
-        {
-            "lead_id": lead.id,
-            "reference": lead.reference,
-            "tracking_code": tracking_code,
-            "trade": lead.category,
-            "area": lead.area,
-        },
-    )
-
     artisan_message = (
         f"🔔 New KaziPro job lead: {lead.category} ({lead.sub_service}) in "
         f"{lead.area}, {lead.urgency}. Ref: {tracking_code}. Log in to view and "
@@ -350,6 +334,53 @@ def dispatch_job_created_notifications(lead):
                 "urgency": lead.urgency,
             },
         )
+
+    admin_message = (
+        f"New KaziPro job lead: {lead.category} ({lead.sub_service}) in "
+        f"{lead.area}, {lead.urgency}. Customer: {lead.customer_name} · "
+        f"{lead.customer_phone}. Ref: {tracking_code}. Review: {site_url}/admin"
+    )
+    dispatch_whatsapp_bot_notification(
+        "new_job_lead",
+        app.config["ADMIN_WHATSAPP_PHONE"],
+        "KaziPro Admin",
+        admin_message,
+        {
+            "lead_id": lead.id,
+            "reference": lead.reference,
+            "tracking_code": tracking_code,
+            "trade": lead.category,
+            "area": lead.area,
+            "urgency": lead.urgency,
+            "customer_name": lead.customer_name,
+            "customer_phone": lead.customer_phone,
+        },
+    )
+
+
+def dispatch_job_created_notifications(lead):
+    if not app.config["WHATSAPP_BOT_WEBHOOK_URL"]:
+        return
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    tracking_code = lead.tracking_code or lead.reference
+    customer_message = (
+        f"Habari {lead.customer_name}! Your {lead.category} request in {lead.area} "
+        f"is confirmed. Ref: {tracking_code}. Track it here: {site_url}/track"
+    )
+    dispatch_whatsapp_bot_notification(
+        "job_created",
+        lead.customer_phone,
+        lead.customer_name,
+        customer_message,
+        {
+            "lead_id": lead.id,
+            "reference": lead.reference,
+            "tracking_code": tracking_code,
+            "trade": lead.category,
+            "area": lead.area,
+        },
+    )
+    dispatch_new_job_lead_notifications(lead)
 
 
 def dispatch_job_unlocked_notification(lead, fundi):
@@ -645,6 +676,166 @@ MAX_UNLOCKS_PER_LEAD = 3
 PAYBILL_BUSINESS_NO = "522522"
 PAYBILL_ACCOUNT_NO = "7971204"
 PAYBILL_CREDIT_PACKAGES = {50: 1, 100: 2, 200: 5}
+BOT_TRADE_KEYWORDS = (
+    (
+        "Electrical & Solar Installation",
+        ("electric", "solar", "inverter", "wiring", "wire", "power", "lighting"),
+    ),
+    (
+        "Plumbing & Pipe Fitting",
+        ("plumb", "pipe", "leak", "tank", "borehole", "pump", "drain", "tap", "water"),
+    ),
+    (
+        "Metalwork, Welding & Fabrication",
+        ("weld", "fabricat", "metal", "gate", "grill"),
+    ),
+    (
+        "Carpentry & Joinery",
+        ("carpent", "joiner", "wood", "cabinet", "furniture", "truss"),
+    ),
+    (
+        "Motor Vehicle & Motorcycle Mechanics",
+        ("mechanic", "vehicle", "motorcycle", "boda", "engine", "brake", "car"),
+    ),
+    (
+        "ICT, Electronics & Phone Repair",
+        ("phone", "screen", "computer", "wifi", "cctv", "electronics", "appliance", "device"),
+    ),
+    (
+        "Fashion Design & Garment Making",
+        ("tailor", "sewing", "fashion", "garment", "uniform", "clothes", "zip"),
+    ),
+    (
+        "Hairdressing & Beauty Therapy",
+        ("hair", "barber", "salon", "beauty", "braid", "makeup", "manicure"),
+    ),
+    (
+        "Catering, Bakery & Hospitality",
+        ("cater", "bakery", "cake", "food", "hospitality", "tent", "chair"),
+    ),
+    (
+        "Agribusiness & Farm Support",
+        ("farm", "irrigation", "tractor", "greenhouse", "livestock", "agri"),
+    ),
+    (
+        "Building & Construction Technology",
+        ("building", "construction", "mason", "masonry", "tiling", "plaster", "renovation", "fenc"),
+    ),
+)
+
+
+def normalize_bot_text(value):
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+
+def match_bot_trade_and_service(trade, service):
+    trade_text = normalize_bot_text(trade)
+    service_text = normalize_bot_text(service)
+    category_name = None
+
+    for category in CATEGORY_CATALOG:
+        normalized_category = normalize_bot_text(category["name"])
+        if trade_text and (
+            trade_text == normalized_category
+            or normalized_category in trade_text
+            or (len(trade_text) >= 4 and trade_text in normalized_category)
+        ):
+            category_name = category["name"]
+            break
+
+    if not category_name:
+        for source in (trade_text, service_text):
+            for candidate, keywords in BOT_TRADE_KEYWORDS:
+                if any(keyword in source for keyword in keywords):
+                    category_name = candidate
+                    break
+            if category_name:
+                break
+
+    if not category_name and service_text:
+        for category in CATEGORY_CATALOG:
+            if any(
+                normalize_bot_text(sub_service) == service_text
+                for sub_service in category["sub_services"]
+            ):
+                category_name = category["name"]
+                break
+
+    if not category_name:
+        best_category = None
+        best_score = 0.0
+        for category in CATEGORY_CATALOG:
+            category_text = normalize_bot_text(category["name"])
+            trade_score = (
+                difflib.SequenceMatcher(None, trade_text, category_text).ratio()
+                if trade_text
+                else 0.0
+            )
+            service_score = max(
+                (
+                    difflib.SequenceMatcher(
+                        None, service_text, normalize_bot_text(sub_service)
+                    ).ratio()
+                    for sub_service in category["sub_services"]
+                ),
+                default=0.0,
+            )
+            score = max(trade_score, service_score * 0.9)
+            if score > best_score:
+                best_category = category["name"]
+                best_score = score
+        if best_score >= 0.25:
+            category_name = best_category
+
+    if not category_name:
+        category_name = "Building & Construction Technology"
+
+    sub_services = CATEGORY_BY_NAME[category_name]["sub_services"]
+    if not service_text:
+        return category_name, sub_services[0]
+
+    normalized_services = {
+        sub_service: normalize_bot_text(sub_service) for sub_service in sub_services
+    }
+    for sub_service, normalized_sub_service in normalized_services.items():
+        if (
+            service_text == normalized_sub_service
+            or normalized_sub_service in service_text
+            or service_text in normalized_sub_service
+        ):
+            return category_name, sub_service
+
+    if category_name == "Plumbing & Pipe Fitting":
+        if "pipe" in service_text or "leak" in service_text:
+            return category_name, "Pipe Repairs & Leaks"
+        if "tank" in service_text or "gutter" in service_text:
+            return category_name, "Water Tank & Gutter Installation"
+        if "borehole" in service_text or "pump" in service_text:
+            return category_name, "Borehole/Pump Piping"
+
+    best_service = max(
+        sub_services,
+        key=lambda item: difflib.SequenceMatcher(
+            None, service_text, normalized_services[item]
+        ).ratio(),
+    )
+    return category_name, best_service
+
+
+def normalize_bot_urgency(value):
+    normalized_value = normalize_bot_text(value)
+    for urgency in URGENCIES:
+        if normalize_bot_text(urgency) == normalized_value:
+            return urgency
+    if "emergency" in normalized_value or "urgent" in normalized_value:
+        return "Emergency (Within 2 Hours)"
+    if "24" in normalized_value or "tomorrow" in normalized_value:
+        return "Within 24 Hours"
+    if "flex" in normalized_value:
+        return "Flexible"
+    return "Today"
 TOP_REQUESTED_TRADES = [
     ("Plumbing & Water", 28),
     ("Electrical & Solar", 24),
@@ -1004,6 +1195,27 @@ def valid_ad_destination(value):
 
 def valid_kenyan_phone(phone):
     return bool(PHONE_RE.fullmatch(phone or ""))
+
+
+def valid_bot_secret_request():
+    configured_secret = app.config["WHATSAPP_BOT_SECRET"]
+    if not configured_secret:
+        return False
+
+    authorization = request.headers.get("Authorization", "").strip()
+    scheme, separator, bearer_secret = authorization.partition(" ")
+    candidates = [
+        bearer_secret.strip()
+        if separator and scheme.casefold() == "bearer"
+        else "",
+        request.headers.get("X-Bot-Secret", "").strip(),
+    ]
+    expected = configured_secret.encode("utf-8")
+    return any(
+        candidate
+        and hmac.compare_digest(candidate.encode("utf-8"), expected)
+        for candidate in candidates
+    )
 
 
 def valid_service_location(location):
@@ -1888,6 +2100,86 @@ def book():
         f"Your {lead.category} request in {lead.area} was submitted successfully.",
     )
     return redirect(url_for("confirmation", reference=lead.reference))
+
+
+@app.post("/api/bot/create-job")
+@csrf.exempt
+def bot_create_job():
+    if not valid_bot_secret_request():
+        return jsonify(ok=False, error="Unauthorized"), 401
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="A JSON object is required."), 400
+
+    customer_phone = data.get("customer_phone")
+    if not isinstance(customer_phone, str):
+        return jsonify(ok=False, error="Enter a valid Kenyan mobile number."), 400
+    normalized_phone = format_kenyan_whatsapp_phone(customer_phone)
+    if not normalized_phone:
+        return jsonify(ok=False, error="Enter a valid Kenyan mobile number."), 400
+
+    customer_name = data.get("customer_name")
+    customer_name = (
+        customer_name.strip()
+        if isinstance(customer_name, str)
+        else ""
+    ) or "WhatsApp Customer"
+    if len(customer_name) > 80:
+        return jsonify(ok=False, error="Customer name must be 80 characters or fewer."), 400
+
+    trade = data.get("trade")
+    trade = trade.strip() if isinstance(trade, str) else ""
+    service = data.get("service")
+    service = service.strip() if isinstance(service, str) else ""
+    if len(trade) > 120 or len(service) > 120:
+        return jsonify(ok=False, error="Trade and service must be 120 characters or fewer."), 400
+    category, sub_service = match_bot_trade_and_service(trade, service)
+
+    location = data.get("location")
+    location = (
+        location.strip()
+        if isinstance(location, str)
+        else ""
+    ) or "Ol Kalou Town"
+    if not valid_service_location(location):
+        return jsonify(ok=False, error="Enter a valid service location."), 400
+
+    urgency = normalize_bot_urgency(data.get("urgency"))
+    description = data.get("description")
+    description = description.strip() if isinstance(description, str) else ""
+    description = description or f"{service or sub_service} request booked via WhatsApp."
+    if len(description) > 1200:
+        return jsonify(ok=False, error="Job description must be 1,200 characters or fewer."), 400
+
+    lead = Lead(
+        reference=uuid.uuid4().hex[:8].upper(),
+        tracking_code=generate_tracking_code(),
+        category=category,
+        sub_service=sub_service,
+        area=location,
+        urgency=urgency,
+        description=description,
+        customer_name=customer_name,
+        customer_phone=normalize_tracking_phone(normalized_phone),
+    )
+    db.session.add(lead)
+    db.session.commit()
+    dispatch_new_job_lead_notifications(lead)
+
+    track_url = f"{app.config['PUBLIC_SITE_URL'].rstrip('/')}/track"
+    reply_message = (
+        f"Asante {customer_name}! Your KaziPro request for {category} in "
+        f"{location} is live (Ref: {lead.tracking_code}). Verified local artisans "
+        f"are reviewing it and will contact you shortly. Track anytime: {track_url}"
+    )
+    return jsonify(
+        ok=True,
+        job_id=lead.id,
+        reference_code=lead.tracking_code,
+        track_url=track_url,
+        reply_message=reply_message,
+    ), 201
 
 
 @app.post("/marketing-lead")
