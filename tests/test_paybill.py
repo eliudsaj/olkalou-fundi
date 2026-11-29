@@ -623,12 +623,91 @@ class PaybillWorkflowTests(unittest.TestCase):
         admin_dashboard = admin_client.get("/admin")
         self.assertIn(b"Notify Customer on WhatsApp", admin_dashboard.data)
         self.assertIn(b"https://wa.me/254712345890?text=Good+news+", admin_dashboard.data)
+        review_message = (
+            "Habari Sample Customer! Thank you for using KaziPro for your "
+            "Plumbing & Pipe Fitting request in Rurii. Please share a quick "
+            "5-star review to help other Ol Kalou & Nyandarua neighbors 👉 "
+            "https://kazipro.elysee.co.ke/#reviews"
+        )
+        self.assertIn(
+            build_whatsapp_url("0712345890", review_message).encode(),
+            admin_dashboard.data,
+        )
+        self.assertIn(b"Request Review on WhatsApp", admin_dashboard.data)
         unlocked_lead = next(
             item for item in self.fundi_client.get("/api/leads").json["leads"]
             if item["id"] == self.lead_id
         )
         self.assertTrue(unlocked_lead["unlocked"])
         self.assertEqual(unlocked_lead["customer_phone"], "0712345890")
+
+    def test_completed_lead_can_request_customer_review(self):
+        with app.app_context():
+            lead = Lead.query.filter_by(reference="OKF102A2").one()
+            lead.status = "completed"
+            db.session.commit()
+
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/admin")
+        client.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        dashboard = client.get("/admin")
+        self.assertEqual(dashboard.data.count(b"Request Review on WhatsApp"), 1)
+        review_message = (
+            "Habari Sample Customer! Thank you for using KaziPro for your "
+            "Electrical & Solar Installation request in Ol Kalou Town. Please "
+            "share a quick 5-star review to help other Ol Kalou & Nyandarua "
+            "neighbors 👉 https://kazipro.elysee.co.ke/#reviews"
+        )
+        self.assertIn(
+            build_whatsapp_url("0723456789", review_message).encode(),
+            dashboard.data,
+        )
+
+    def test_homepage_shows_approved_average_and_external_google_review_link(self):
+        with app.app_context():
+            db.session.add_all(
+                [
+                    CustomerReview(
+                        reviewer_name="Approved Reviewer",
+                        ward="Rurii",
+                        trade_name="Plumbing & Pipe Fitting",
+                        rating=4,
+                        comment="The repair was completed neatly.",
+                        is_approved=True,
+                    ),
+                    CustomerReview(
+                        reviewer_name="Pending Reviewer",
+                        ward="Passenga",
+                        trade_name="Electrical & Solar Installation",
+                        rating=1,
+                        comment="This review is pending approval.",
+                    ),
+                ]
+            )
+            db.session.commit()
+
+        client = app.test_client()
+        with patch.dict(app.config, {"GOOGLE_REVIEW_URL": "https://g.page/r/example-review"}):
+            page = client.get("/")
+        self.assertIn(
+            'aria-label="Average rating 4.0 out of 5 stars">★★★★★'.encode(),
+            page.data,
+        )
+        self.assertIn(
+            "<strong>4.0 / 5</strong> · 1 approved customer review".encode(),
+            page.data,
+        )
+        self.assertIn(
+            b'href="https://g.page/r/example-review" target="_blank" rel="noopener noreferrer">Rate Us on Google',
+            page.data,
+        )
+        self.assertNotIn(b"This review is pending approval.", page.data)
 
     def test_pwa_manifest_service_worker_and_install_analytics(self):
         client = app.test_client()

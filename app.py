@@ -2481,6 +2481,7 @@ def admin():
     )
     pro_whatsapp_by_lead = {}
     customer_whatsapp_by_lead = {}
+    review_whatsapp_by_lead = {}
     if can_send_whatsapp:
         for lead in leads:
             if lead.status == "open":
@@ -2518,6 +2519,17 @@ def admin():
                         }
                     )
             customer_whatsapp_by_lead[lead.id] = customer_alerts
+            if lead.unlocks or lead.status == "completed":
+                site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+                review_message = (
+                    f"Habari {lead.customer_name}! Thank you for using KaziPro for "
+                    f"your {lead.category} request in {lead.area}. Please share a quick "
+                    "5-star review to help other Ol Kalou & Nyandarua neighbors 👉 "
+                    f"{site_url}/#reviews"
+                )
+                review_url = build_whatsapp_url(lead.customer_phone, review_message)
+                if review_url:
+                    review_whatsapp_by_lead[lead.id] = review_url
     pending_paybill_payments = []
     sponsors = []
     if app.config["ALLOW_ADMIN_ACTIONS"] and not session.get("is_demo_admin"):
@@ -2600,6 +2612,7 @@ def admin():
         can_send_whatsapp=can_send_whatsapp,
         pro_whatsapp_by_lead=pro_whatsapp_by_lead,
         customer_whatsapp_by_lead=customer_whatsapp_by_lead,
+        review_whatsapp_by_lead=review_whatsapp_by_lead,
         customer_reviews=customer_reviews,
         sponsors=sponsors,
         sponsor_placements=SPONSOR_PLACEMENTS,

@@ -254,6 +254,9 @@
                 <strong>{{ alert.name }}</strong>
                 <a class="table-action whatsapp-table-action" href="{{ alert.url }}" target="_blank" rel="noopener noreferrer">Notify Customer on WhatsApp</a>
               {% endfor %}
+              {% if review_whatsapp_by_lead.get(lead.id) %}
+                <a class="table-action whatsapp-table-action" href="{{ review_whatsapp_by_lead[lead.id] }}" target="_blank" rel="noopener noreferrer">Request Review on WhatsApp</a>
+              {% endif %}
             {% else %}
               <span class="muted">WhatsApp dispatch disabled in read-only demo.</span>
             {% endif %}

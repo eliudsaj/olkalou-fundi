@@ -198,13 +198,13 @@
       <p class="section-kicker">LOCAL EXPERIENCES</p>
       <h2 id="reviews-title" class="section-title">Verified Customer &amp; Google Reviews</h2>
       {% if review_count %}
-      <p class="review-summary"><span aria-label="{{ review_average }} out of 5 stars">★★★★★</span> {{ review_average }} / 5 · {{ review_count }} approved customer review{{ "" if review_count == 1 else "s" }}</p>
+      <p class="review-summary"><span class="review-average-badge" aria-label="Average rating {{ review_average }} out of 5 stars">★★★★★</span> <strong>{{ review_average }} / 5</strong> · {{ review_count }} approved customer review{{ "" if review_count == 1 else "s" }}</p>
       {% else %}
       <p class="muted mt-2 text-sm">Customer reviews appear here after moderation.</p>
       {% endif %}
     </div>
     <div class="review-actions">
-      <a class="button button-outline" href="{{ google_review_url }}" {% if google_review_url.startswith("https://") %}target="_blank" rel="noopener noreferrer"{% endif %}>Rate Us on Google</a>
+      <a class="button button-outline" href="{{ google_review_url }}" {% if google_review_url != "#reviews" %}target="_blank" rel="noopener noreferrer"{% endif %}>Rate Us on Google</a>
       <button id="write-review-button" class="button button-primary" type="button">Write a Review</button>
     </div>
   </div>
