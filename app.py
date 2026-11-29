@@ -8,6 +8,7 @@ import re
 import secrets
 import subprocess
 import tempfile
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -217,6 +218,162 @@ def notify_admin_whatsapp(message_text):
         logger.exception("Could not enqueue the admin WhatsApp notification.")
 
 
+def _send_whatsapp_bot_notification(webhook_url, secret, payload):
+    try:
+        endpoint = urlsplit(webhook_url)
+    except ValueError:
+        logger.error("WHATSAPP_BOT_WEBHOOK_URL is malformed.")
+        return False
+    if endpoint.scheme not in {"http", "https"} or not endpoint.netloc:
+        logger.error("WHATSAPP_BOT_WEBHOOK_URL must be an HTTP or HTTPS URL.")
+        return False
+
+    headers = {"Authorization": f"Bearer {secret}"} if secret else {}
+    try:
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            headers=headers,
+            timeout=5,
+            allow_redirects=False,
+        )
+        if response.is_redirect:
+            logger.warning(
+                "WhatsApp bot webhook returned a redirect for event %s.",
+                payload["event"],
+            )
+            return False
+        response.raise_for_status()
+    except requests.RequestException as error:
+        logger.warning(
+            "WhatsApp bot webhook failed for event %s (%s).",
+            payload["event"],
+            type(error).__name__,
+        )
+        return False
+
+    logger.info(
+        "WhatsApp bot webhook delivered event=%s recipient=***%s.",
+        payload["event"],
+        payload["phone"][-4:],
+    )
+    return True
+
+
+def dispatch_whatsapp_bot_notification(
+    event, phone, recipient_name, message, extra=None
+):
+    webhook_url = app.config["WHATSAPP_BOT_WEBHOOK_URL"]
+    if not webhook_url:
+        return False
+
+    normalized_phone = format_kenyan_whatsapp_phone(phone)
+    if not normalized_phone:
+        logger.warning(
+            "Skipping WhatsApp bot event %s because the recipient phone is invalid.",
+            event,
+        )
+        return False
+
+    payload = {
+        "event": event,
+        "phone": normalized_phone,
+        "recipient_name": recipient_name or "",
+        "message": message,
+        "data": extra or {},
+    }
+    try:
+        threading.Thread(
+            target=_send_whatsapp_bot_notification,
+            args=(webhook_url, app.config["WHATSAPP_BOT_SECRET"], payload),
+            daemon=True,
+        ).start()
+    except RuntimeError:
+        logger.exception("Could not start WhatsApp bot notification thread.")
+        return False
+    return True
+
+
+def artisan_verified_bot_message(fundi):
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    name = fundi.fundi_name or "artisan"
+    trades = ", ".join(fundi.trades) or "your trade"
+    return (
+        f"Habari {name}! 🎉 Your KaziPro profile is now VERIFIED for {trades} "
+        f"in Ol Kalou & Nyandarua with free trial credits ready. Log in to view "
+        f"& unlock customer jobs 👉 {site_url}/fundis"
+    )
+
+
+def dispatch_job_created_notifications(lead):
+    if not app.config["WHATSAPP_BOT_WEBHOOK_URL"]:
+        return
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
+    tracking_code = lead.tracking_code or lead.reference
+    customer_message = (
+        f"Habari {lead.customer_name}! Your {lead.category} request in {lead.area} "
+        f"is confirmed. Ref: {tracking_code}. Track it here: {site_url}/track"
+    )
+    dispatch_whatsapp_bot_notification(
+        "job_created",
+        lead.customer_phone,
+        lead.customer_name,
+        customer_message,
+        {
+            "lead_id": lead.id,
+            "reference": lead.reference,
+            "tracking_code": tracking_code,
+            "trade": lead.category,
+            "area": lead.area,
+        },
+    )
+
+    artisan_message = (
+        f"🔔 New KaziPro job lead: {lead.category} ({lead.sub_service}) in "
+        f"{lead.area}, {lead.urgency}. Ref: {tracking_code}. Log in to view and "
+        f"unlock the customer contact 👉 {site_url}/fundis"
+    )
+    for fundi in Fundi.query.filter_by(verified=True).all():
+        if lead.category not in fundi.trades:
+            continue
+        dispatch_whatsapp_bot_notification(
+            "new_job_lead",
+            fundi.phone,
+            fundi.fundi_name,
+            artisan_message,
+            {
+                "lead_id": lead.id,
+                "reference": lead.reference,
+                "tracking_code": tracking_code,
+                "trade": lead.category,
+                "area": lead.area,
+                "urgency": lead.urgency,
+            },
+        )
+
+
+def dispatch_job_unlocked_notification(lead, fundi):
+    tracking_code = lead.tracking_code or lead.reference
+    message = (
+        f"Habari {lead.customer_name}! Verified artisan "
+        f"{fundi.fundi_name or 'a KaziPro artisan'} has accepted your "
+        f"{lead.category} job (Ref: {tracking_code}) and will contact you shortly."
+    )
+    dispatch_whatsapp_bot_notification(
+        "job_unlocked",
+        lead.customer_phone,
+        lead.customer_name,
+        message,
+        {
+            "lead_id": lead.id,
+            "reference": lead.reference,
+            "tracking_code": tracking_code,
+            "trade": lead.category,
+            "artisan_name": fundi.fundi_name or "",
+        },
+    )
+
+
 app = Flask(__name__)
 app.request_class = KaziProRequest
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-prod")
@@ -253,6 +410,10 @@ app.config["ADMIN_WHATSAPP_PHONE"] = (
 )
 app.config["CALLMEBOT_API_KEY"] = os.getenv("CALLMEBOT_API_KEY", "").strip()
 app.config["ADMIN_WEBHOOK_URL"] = os.getenv("ADMIN_WEBHOOK_URL", "").strip()
+app.config["WHATSAPP_BOT_WEBHOOK_URL"] = os.getenv(
+    "WHATSAPP_BOT_WEBHOOK_URL", ""
+).strip()
+app.config["WHATSAPP_BOT_SECRET"] = os.getenv("WHATSAPP_BOT_SECRET", "").strip()
 if app.config["ADMIN_WHATSAPP_PHONE"] and not format_kenyan_whatsapp_phone(
     app.config["ADMIN_WHATSAPP_PHONE"]
 ):
@@ -1698,6 +1859,7 @@ def book():
     )
     db.session.add(lead)
     db.session.commit()
+    dispatch_job_created_notifications(lead)
     admin_message = (
         f"New KaziPro job request from {lead.customer_name}.\n"
         f"Trade: {lead.category} · {lead.sub_service}\n"
@@ -2244,6 +2406,7 @@ def api_unlock(lead_id):
         db.session.rollback()
         return jsonify(error=message), 409
     db.session.commit()
+    dispatch_job_unlocked_notification(lead, fundi)
     return jsonify(message=message, credits=fundi.credits)
 
 
@@ -2285,6 +2448,7 @@ def stk_push():
             db.session.rollback()
             return jsonify(error=message), 409
         db.session.commit()
+        dispatch_job_unlocked_notification(lead, fundi)
         return jsonify(message="Test payment simulated. Customer number unlocked.", simulated=True)
 
     secret_key = app.config["INTASEND_SECRET_KEY"]
@@ -2422,6 +2586,7 @@ def payment_webhook():
         db.session.commit()
         return jsonify(error=message), 409
     db.session.commit()
+    dispatch_job_unlocked_notification(lead, fundi)
     return jsonify(message="Payment verified and customer unlocked."), 200
 
 
@@ -2822,6 +2987,7 @@ def admin_paybill_payment(payment_id, action):
         db.session.rollback()
         abort(404)
     fundi.credits += payment.credits_requested
+    job_unlocked = False
     result_message = (
         f"Approved {payment.mpesa_code}; {payment.credits_requested} credit(s) added to "
         f"{fundi.fundi_name or fundi.phone}."
@@ -2840,16 +3006,35 @@ def admin_paybill_payment(payment_id, action):
         else:
             fundi.credits -= 1
             db.session.add(Unlock(fundi_id=fundi.id, lead_id=lead.id))
+            job_unlocked = True
             result_message += f" One credit was used to unlock lead {lead.reference}."
 
     db.session.commit()
+    site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
     receipt_message = (
         f"Good news {fundi.fundi_name or 'artisan'}! Your M-Pesa Paybill "
         f"522522 payment of KES {payment.amount_kes} (code {payment.mpesa_code}) "
         f"has been approved. Your current KaziPro balance is {fundi.credits} "
         f"lead credit(s). Account 7971204. Log in: "
-        f"{app.config['PUBLIC_SITE_URL'].rstrip('/')}/fundis"
+        f"{site_url}/fundis"
     )
+    dispatch_whatsapp_bot_notification(
+        "paybill_approved",
+        fundi.phone,
+        fundi.fundi_name,
+        receipt_message,
+        {
+            "payment_id": payment.id,
+            "mpesa_code": payment.mpesa_code,
+            "amount_kes": payment.amount_kes,
+            "credits_added": payment.credits_requested,
+            "credits_balance": fundi.credits,
+            "paybill": "522522",
+            "account": "7971204",
+        },
+    )
+    if job_unlocked:
+        dispatch_job_unlocked_notification(lead, fundi)
     flash_with_whatsapp(
         result_message,
         fundi.phone,
@@ -2892,6 +3077,7 @@ def admin_verify_fundi(fundi_id):
     fundi = Fundi.query.filter_by(id=fundi_id).with_for_update().first()
     if not fundi:
         abort(404)
+    was_verified = fundi.verified
     verified = request.form.get("verified") == "true"
     granted_trial_credits = False
     granted_referral_credit = False
@@ -2907,6 +3093,18 @@ def admin_verify_fundi(fundi_id):
             granted_referral_credit = True
     fundi.verified = verified
     db.session.commit()
+    if verified and not was_verified:
+        dispatch_whatsapp_bot_notification(
+            "artisan_verified",
+            fundi.phone,
+            fundi.fundi_name,
+            artisan_verified_bot_message(fundi),
+            {
+                "artisan_id": fundi.id,
+                "trades": fundi.trades,
+                "credits": fundi.credits,
+            },
+        )
     if not verified:
         message = "Artisan verification removed."
     else:
@@ -2930,6 +3128,41 @@ def admin_verify_fundi(fundi_id):
         )
     else:
         flash(message, "success")
+    return redirect(url_for("admin") + "#fundis")
+
+
+@app.post("/admin/artisans/<int:artisan_id>/notify-verified")
+@admin_login_required
+def admin_notify_verified_artisan(artisan_id):
+    fundi = db.session.get(Fundi, artisan_id)
+    if not fundi:
+        abort(404)
+    if not fundi.verified:
+        flash("Only verified artisans can receive the bot welcome alert.", "error")
+        return redirect(url_for("admin") + "#fundis")
+
+    message = artisan_verified_bot_message(fundi)
+    dispatched = dispatch_whatsapp_bot_notification(
+        "artisan_verified",
+        fundi.phone,
+        fundi.fundi_name,
+        message,
+        {
+            "artisan_id": fundi.id,
+            "trades": fundi.trades,
+            "credits": fundi.credits,
+            "manual": True,
+        },
+    )
+    if dispatched:
+        flash("Bot welcome notification queued.", "success")
+    else:
+        flash_with_whatsapp(
+            "WhatsApp bot is not configured; open WhatsApp to send the welcome message.",
+            fundi.phone,
+            message,
+            "Open WhatsApp Welcome",
+        )
     return redirect(url_for("admin") + "#fundis")
 
 

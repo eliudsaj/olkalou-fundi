@@ -296,6 +296,12 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="verified" value="{{ 'false' if fundi.verified else 'true' }}">
                 <button class="table-action {{ 'danger' if fundi.verified else '' }}" type="submit">{{ "Remove verification" if fundi.verified else "Verify provider" }}</button>
               </form>
+              {% if fundi.verified %}
+                <form method="post" action="{{ url_for('admin_notify_verified_artisan', artisan_id=fundi.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="table-action" type="submit">Send Bot Welcome</button>
+                </form>
+              {% endif %}
             {% endif %}
           </td>
           <td>{% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}<form class="inline-form" method="post" action="{{ url_for('admin_add_credits', fundi_id=fundi.id) }}">

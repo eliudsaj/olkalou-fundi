@@ -139,6 +139,43 @@ class PaybillWorkflowTests(unittest.TestCase):
             )
         self.assertEqual(timed_out_post.call_args.kwargs["timeout"], 4)
 
+    def test_whatsapp_bot_dispatch_sends_normalized_payload_with_bearer_secret(self):
+        response = Mock(is_redirect=False)
+        with patch.dict(
+            app.config,
+            {
+                "WHATSAPP_BOT_WEBHOOK_URL": "https://bot.example/events",
+                "WHATSAPP_BOT_SECRET": "bot-test-secret",
+            },
+        ):
+            with patch("app.threading.Thread") as thread_class:
+                with patch("app.requests.post", return_value=response) as post:
+                    result = app_module.dispatch_whatsapp_bot_notification(
+                        "job_created",
+                        "0712 345 678",
+                        "Amina Wanjiku",
+                        "Your job is confirmed.",
+                        {"tracking_code": "OK-1234"},
+                    )
+                    self.assertTrue(result)
+                    thread_args = thread_class.call_args.kwargs
+                    self.assertTrue(thread_args["daemon"])
+                    thread_args["target"](*thread_args["args"])
+
+        post.assert_called_once_with(
+            "https://bot.example/events",
+            json={
+                "event": "job_created",
+                "phone": "254712345678",
+                "recipient_name": "Amina Wanjiku",
+                "message": "Your job is confirmed.",
+                "data": {"tracking_code": "OK-1234"},
+            },
+            headers={"Authorization": "Bearer bot-test-secret"},
+            timeout=5,
+            allow_redirects=False,
+        )
+
     def test_postgres_urls_use_psycopg_driver_and_keep_supported_options(self):
         normalized = normalize_database_url(
             "postgres://dbuser:dbpass@neon.example/service"
@@ -1024,7 +1061,6 @@ class PaybillWorkflowTests(unittest.TestCase):
                 MarketingLead.query.filter_by(name="Amina Wanjiku").count(),
                 1,
             )
-
         invalid_review = client.post(
             "/reviews",
             data={
@@ -1098,6 +1134,181 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn('document.querySelectorAll("form[data-ajax-form]")', script_text)
         self.assertIn("Sending your request securely", script_text)
         self.assertIn("Open WhatsApp Alert", script_text)
+
+    def test_whatsapp_bot_notifies_booking_customer_artisan_and_verification(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/")
+        booking_data = {
+            "csrf_token": token,
+            "category": "Plumbing & Pipe Fitting",
+            "sub_service": "Pipe Repairs & Leaks",
+            "area": "Rurii",
+            "urgency": "Today",
+            "description": "A leaking pipe under the sink needs a repair.",
+            "name": "Wanjiku Njeri",
+            "phone": "0712345678",
+        }
+        bot_response = Mock(is_redirect=False)
+
+        def run_notification_thread(**thread_args):
+            self.assertTrue(thread_args["daemon"])
+            thread_args["target"](*thread_args["args"])
+            return Mock()
+
+        with patch.dict(
+            app.config,
+            {
+                "WHATSAPP_BOT_WEBHOOK_URL": "https://bot.example/events",
+                "WHATSAPP_BOT_SECRET": "bot-test-secret",
+            },
+        ):
+            with patch("app.threading.Thread", side_effect=run_notification_thread):
+                with patch("app.requests.post", return_value=bot_response) as post:
+                    with patch("app.notify_admin_whatsapp"):
+                        booking = client.post("/book", data=booking_data)
+                    self.assertEqual(booking.status_code, 302)
+
+                    payloads = [call.kwargs["json"] for call in post.call_args_list]
+                    created = next(
+                        item for item in payloads if item["event"] == "job_created"
+                    )
+                    artisan_lead = next(
+                        item for item in payloads if item["event"] == "new_job_lead"
+                    )
+                    self.assertEqual(created["phone"], "254712345678")
+                    self.assertEqual(created["recipient_name"], "Wanjiku Njeri")
+                    self.assertIn("Track it here:", created["message"])
+                    self.assertTrue(created["data"]["tracking_code"].startswith("OK-"))
+                    self.assertEqual(artisan_lead["phone"], "254700000000")
+                    self.assertEqual(
+                        artisan_lead["recipient_name"], "Peter Maina"
+                    )
+
+                    with app.app_context():
+                        unverified = Fundi(
+                            phone="0112233445",
+                            fundi_name="Amina Wanjiku",
+                            pin_hash=app_module.generate_password_hash("2468"),
+                        )
+                        unverified.trades = ["Plumbing & Pipe Fitting"]
+                        unverified.zones = ["Rurii"]
+                        db.session.add(unverified)
+                        db.session.commit()
+                        unverified_id = unverified.id
+
+                    admin = app.test_client()
+                    admin_token, _ = self.csrf_token(admin, "/admin")
+                    admin.post(
+                        "/admin",
+                        data={
+                            "csrf_token": admin_token,
+                            "password": app.config["ADMIN_PASSWORD"],
+                        },
+                    )
+                    admin_token, dashboard = self.csrf_token(admin, "/admin")
+                    self.assertIn(b"Send Bot Welcome", dashboard)
+                    verified = admin.post(
+                        f"/admin/fundis/{unverified_id}/verify",
+                        data={"csrf_token": admin_token, "verified": "true"},
+                    )
+                    self.assertEqual(verified.status_code, 302)
+                    welcome = next(
+                        item
+                        for item in [call.kwargs["json"] for call in post.call_args_list]
+                        if item["event"] == "artisan_verified"
+                    )
+                    self.assertEqual(welcome["phone"], "254112233445")
+                    self.assertEqual(welcome["recipient_name"], "Amina Wanjiku")
+                    self.assertIn("free trial credits ready", welcome["message"])
+
+                    manual = admin.post(
+                        f"/admin/artisans/{unverified_id}/notify-verified",
+                        data={"csrf_token": admin_token},
+                    )
+                    self.assertEqual(manual.status_code, 302)
+                    manual_welcome = [
+                        call.kwargs["json"]
+                        for call in post.call_args_list
+                        if call.kwargs["json"]["event"] == "artisan_verified"
+                    ][-1]
+                    self.assertTrue(manual_welcome["data"]["manual"])
+
+                    self.assertTrue(
+                        all(
+                            call.kwargs["headers"]
+                            == {"Authorization": "Bearer bot-test-secret"}
+                            and call.kwargs["timeout"] == 5
+                            for call in post.call_args_list
+                        )
+                    )
+
+    def test_whatsapp_bot_notifies_customer_on_unlock_and_artisan_on_paybill(self):
+        bot_response = Mock(is_redirect=False)
+
+        def run_notification_thread(**thread_args):
+            self.assertTrue(thread_args["daemon"])
+            thread_args["target"](*thread_args["args"])
+            return Mock()
+
+        with patch.dict(
+            app.config,
+            {
+                "WHATSAPP_BOT_WEBHOOK_URL": "https://bot.example/events",
+                "WHATSAPP_BOT_SECRET": "",
+            },
+        ):
+            with patch("app.threading.Thread", side_effect=run_notification_thread):
+                with patch("app.requests.post", return_value=bot_response) as post:
+                    token = self.login_fundi()
+                    unlocked = self.fundi_client.post(
+                        f"/api/leads/{self.lead_id}/unlock",
+                        json={},
+                        headers={"X-CSRFToken": token},
+                    )
+                    self.assertEqual(unlocked.status_code, 200)
+                    unlocked_payload = post.call_args.kwargs["json"]
+                    self.assertEqual(unlocked_payload["event"], "job_unlocked")
+                    self.assertEqual(unlocked_payload["phone"], "254712345890")
+                    self.assertIn("Peter Maina", unlocked_payload["message"])
+
+                    token = self.login_fundi()
+                    submitted = self.submit_payment(
+                        token,
+                        "AB12CD34EF",
+                        amount="100",
+                    )
+                    self.assertIn(b"Payment code submitted", submitted.data)
+                    with app.app_context():
+                        payment_id = ManualPayment.query.filter_by(
+                            mpesa_code="AB12CD34EF"
+                        ).one().id
+
+                    admin = app.test_client()
+                    admin_token, _ = self.csrf_token(admin, "/admin")
+                    admin.post(
+                        "/admin",
+                        data={
+                            "csrf_token": admin_token,
+                            "password": app.config["ADMIN_PASSWORD"],
+                        },
+                    )
+                    admin_token, _ = self.csrf_token(admin, "/admin")
+                    approved = admin.post(
+                        f"/admin/paybill/{payment_id}/approve",
+                        data={"csrf_token": admin_token},
+                    )
+                    self.assertEqual(approved.status_code, 302)
+                    paybill_payload = [
+                        call.kwargs["json"]
+                        for call in post.call_args_list
+                        if call.kwargs["json"]["event"] == "paybill_approved"
+                    ][0]
+                    self.assertEqual(paybill_payload["phone"], "254700000000")
+                    self.assertEqual(
+                        paybill_payload["data"]["mpesa_code"], "AB12CD34EF"
+                    )
+                    self.assertEqual(paybill_payload["data"]["paybill"], "522522")
+                    self.assertEqual(paybill_payload["data"]["account"], "7971204")
 
     def test_booking_map_is_homepage_only_and_linked_to_location_input(self):
         client = app.test_client()
