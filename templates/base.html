@@ -41,7 +41,7 @@
   {% if custom_ad_script %}{{ custom_ad_script|safe }}{% endif %}
   <title>{% block title %}{{ seo_meta.title }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='16') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='17') }}">
 </head>
 <body class="min-h-screen bg-stone-50 text-slate-900 antialiased" data-admin-whatsapp-phone="{{ admin_whatsapp_phone }}">
   <div id="smart-alert-toast-region" class="smart-alert-toast-region" aria-live="polite" aria-relevant="additions"></div>
@@ -144,6 +144,6 @@
   {% if request.endpoint == "home" %}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   {% endif %}
-  <script src="{{ url_for('static', filename='app.js', v='16') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v='17') }}" defer></script>
 </body>
 </html>

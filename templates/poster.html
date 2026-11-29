@@ -2,17 +2,21 @@
 {% block title %}KaziPro QR Poster | Ol Kalou & Nyandarua Artisans{% endblock %}
 {% block meta_description %}Print a KaziPro QR poster to find certified VTC and site-trained artisans in Ol Kalou and Nyandarua. Serving local wards, Engineer and Nyahururu.{% endblock %}
 {% block content %}
-<section class="poster-tool mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+<section class="poster-tool mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10" data-poster-layout="wall">
   <div class="poster-toolbar">
     <div>
       <p class="section-kicker">SHARE KAZIPRO IN YOUR COMMUNITY</p>
       <h1 class="page-title mt-2">Printable A4 QR Poster</h1>
       <p class="muted mt-2">Print a sharp poster for shops, boda stages, and community boards across Ol Kalou and Nyandarua.</p>
+      <div class="poster-layout-toggle" role="group" aria-label="Choose a print layout">
+        <button type="button" class="button button-outline" data-poster-layout-select="wall" aria-pressed="true">Full A4 Wall Poster</button>
+        <button type="button" class="button button-outline" data-poster-layout-select="stickers" aria-pressed="false">4-per-Page Counter &amp; Boda Stickers</button>
+      </div>
     </div>
     <button id="print-poster" class="button button-primary" type="button">Print / Save as PDF</button>
   </div>
 
-  <article class="a4-poster" data-qr-url="{{ poster_url }}">
+  <article class="a4-poster" data-poster-layout-panel="wall" data-qr-url="{{ poster_url }}">
     <header class="poster-brand">
       <span class="poster-brand-mark">KP</span>
       <span><strong>KaziPro</strong><small>Ol Kalou &amp; Nyandarua Artisans</small></span>
@@ -43,6 +47,20 @@
       <span>kazipro.elysee.co.ke · Ol Kalou &amp; Nyandarua</span>
     </footer>
   </article>
+  <section class="poster-sticker-sheet" data-poster-layout-panel="stickers" aria-label="Four KaziPro counter and boda stickers">
+    {% for sticker in range(4) %}
+    <article class="poster-sticker">
+      <header class="poster-sticker-brand"><span class="poster-brand-mark">KP</span><strong>KaziPro</strong></header>
+      <h2>UNATAFUTA FUNDI OL KALOU &amp; NYANDARUA?</h2>
+      <p class="poster-sticker-trades">Plumber · Solar · Welder · Mechanic · Carpenter · Tailor</p>
+      <div class="poster-sticker-scan">
+        <div class="sticker-qr" role="img" aria-label="QR code to request an artisan"></div>
+        <strong>Scan QR au fungua<br>kazipro.elysee.co.ke/get-help</strong>
+      </div>
+      <footer>Piga/WhatsApp <a href="tel:+254729576473">0729 576 473</a></footer>
+    </article>
+    {% endfor %}
+  </section>
 </section>
-<script src="{{ url_for('static', filename='poster-qr.js') }}" defer></script>
+<script src="{{ url_for('static', filename='poster-qr.js', v='17') }}" defer></script>
 {% endblock %}

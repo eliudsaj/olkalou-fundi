@@ -1,8 +1,24 @@
 (() => {
+  const posterTool = document.querySelector(".poster-tool");
   const poster = document.querySelector(".a4-poster[data-qr-url]");
   const qrContainer = document.getElementById("poster-qr");
   const printButton = document.getElementById("print-poster");
-  if (!poster || !qrContainer || !printButton) return;
+  const stickerQrContainers = document.querySelectorAll(".sticker-qr");
+  const layoutButtons = document.querySelectorAll("[data-poster-layout-select]");
+  if (!posterTool || !poster || !qrContainer || !printButton) return;
+
+  document.documentElement.dataset.posterLayout = posterTool.dataset.posterLayout || "wall";
+  layoutButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const layout = button.dataset.posterLayoutSelect;
+      if (layout !== "wall" && layout !== "stickers") return;
+      posterTool.dataset.posterLayout = layout;
+      document.documentElement.dataset.posterLayout = layout;
+      layoutButtons.forEach((item) => {
+        item.setAttribute("aria-pressed", String(item === button));
+      });
+    });
+  });
 
   const version = 5;
   const size = version * 4 + 17;
@@ -212,8 +228,17 @@
 
   try {
     drawQrCode(poster.dataset.qrUrl);
+    const qrCode = qrContainer.querySelector("svg");
+    if (qrCode) {
+      stickerQrContainers.forEach((container) => {
+        container.replaceChildren(qrCode.cloneNode(true));
+      });
+    }
   } catch (error) {
     qrContainer.textContent = "QR code could not be generated. Use the link below to book.";
+    stickerQrContainers.forEach((container) => {
+      container.textContent = "Open kazipro.elysee.co.ke/get-help";
+    });
     console.error("Poster QR generation failed:", error);
   }
   printButton.addEventListener("click", () => window.print());

@@ -1045,6 +1045,18 @@
           message: result.message || "Your form was submitted successfully.",
           whatsappUrl: result.whatsapp_url || "",
         });
+        if (form.matches("[data-get-help-form]")) {
+          const confirmation = document.getElementById("get-help-success");
+          const trackingCode = document.getElementById("get-help-success-code");
+          const trackLink = document.getElementById("get-help-success-track");
+          if (confirmation && trackingCode && trackLink && result.tracking_code) {
+            form.hidden = true;
+            trackingCode.textContent = result.tracking_code;
+            if (result.track_url) trackLink.href = result.track_url;
+            confirmation.hidden = false;
+            confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }
         form.reset();
         if (form === bookingForm) {
           document.querySelectorAll(".category-card").forEach((card) => {
@@ -1113,6 +1125,51 @@
         feedback.textContent = "Copied";
       } catch (error) {
         feedback.textContent = "Copy unavailable";
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-native-share]").forEach((link) => {
+    link.addEventListener("click", async (event) => {
+      if (typeof navigator.share !== "function") return;
+      event.preventDefault();
+      try {
+        await navigator.share({
+          title: link.dataset.shareTitle || "KaziPro",
+          text: link.dataset.shareText || "",
+        });
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        console.error("Native sharing failed; opening the WhatsApp share link:", error);
+        window.location.assign(link.href);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-copy-text]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const feedback = document.getElementById(button.dataset.copyFeedback);
+      if (!feedback) return;
+      const text = button.dataset.copyText || "";
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const temporaryInput = document.createElement("textarea");
+          temporaryInput.value = text;
+          temporaryInput.setAttribute("readonly", "");
+          temporaryInput.style.position = "fixed";
+          temporaryInput.style.opacity = "0";
+          document.body.append(temporaryInput);
+          temporaryInput.select();
+          const copied = document.execCommand("copy");
+          temporaryInput.remove();
+          if (!copied) throw new Error("Clipboard access is unavailable.");
+        }
+        feedback.textContent = "KaziPro link copied. Share it with your neighbour.";
+      } catch (error) {
+        console.error("Could not copy the KaziPro sharing message:", error);
+        feedback.textContent = "Copy unavailable. Use the WhatsApp share button instead.";
       }
     });
   });

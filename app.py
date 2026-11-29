@@ -1168,6 +1168,7 @@ def inject_template_values():
         "custom_ad_script": app.config["CUSTOM_AD_SCRIPT"],
         "admin_whatsapp_phone": app.config["ADMIN_WHATSAPP_PHONE"],
         "google_review_url": app.config["GOOGLE_REVIEW_URL"],
+        "public_site_url": app.config["PUBLIC_SITE_URL"].rstrip("/"),
         "seo_meta": build_seo_metadata(),
     }
 
@@ -2120,6 +2121,9 @@ def create_customer_lead(category, sub_service, area, urgency, description, name
 @limiter.limit("10 per hour", methods=["POST"])
 def get_help():
     if request.method == "GET":
+        selected_category = request.args.get("category", "").strip()
+        if selected_category not in CATEGORY_BY_NAME:
+            selected_category = ""
         confirmation_reference = session.pop(
             "get_help_confirmation_reference", None
         )
@@ -2134,6 +2138,7 @@ def get_help():
             service_zones=SERVICE_ZONES,
             confirmation=confirmation,
             error_message="",
+            selected_category=selected_category,
         )
 
     category = request.form.get("category", request.form.get("trade", "")).strip()
@@ -2165,6 +2170,7 @@ def get_help():
             service_zones=SERVICE_ZONES,
             confirmation=None,
             error_message=error,
+            selected_category=category,
         ), 400
 
     normalized_phone = format_kenyan_whatsapp_phone(phone_input)

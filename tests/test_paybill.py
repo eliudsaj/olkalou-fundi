@@ -63,6 +63,14 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"Use My Location", page)
         self.assertIn(b"Call KaziPro", page)
         self.assertIn(b"WhatsApp KaziPro", page)
+        self.assertIn(b"Share KaziPro With a Neighbor on WhatsApp", page)
+        self.assertIn(b"Copy Link", page)
+        self.assertIn(b"data-native-share", page)
+        self.assertIn(b"data-copy-text", page)
+        app_script = client.get("/static/app.js").get_data(as_text=True)
+        self.assertIn("navigator.share", app_script)
+        self.assertIn("form.matches(\"[data-get-help-form]\")", app_script)
+        self.assertIn("confirmation.scrollIntoView", app_script)
         self.assertIn(b'href="/get-help"', app.test_client().get("/").data)
         self.assertEqual(client.get("/request").status_code, 200)
 
@@ -121,6 +129,10 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"Your request is live", response.data)
         self.assertIn(b"OK-", response.data)
         self.assertIn(b"Track my request", response.data)
+        self.assertIn(b"Share KaziPro With a Neighbor on WhatsApp", response.data)
+        self.assertIn(b"Copy Link", response.data)
+        self.assertIn(b"Jaribu hapa", response.data)
+        self.assertIn(b"https://kazipro.elysee.co.ke/get-help", response.data)
 
     def test_whatsapp_helpers_format_numbers_and_match_service_areas(self):
         self.assertEqual(format_kenyan_whatsapp_phone("0712 345 678"), "254712345678")
@@ -305,9 +317,15 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"1</strong> completed jobs", response.data)
         self.assertNotIn(b"Unverified Fundi", response.data)
         self.assertIn(
-            b"/?category=Plumbing+%26+Pipe+Fitting#booking-form",
+            b"/get-help?category=Plumbing+%26+Pipe+Fitting",
             response.data,
         )
+        self.assertIn(b"Recommend KaziPro to Friends", response.data)
+        self.assertIn(b"https://wa.me/?text=", response.data)
+        preselected_help = client.get(
+            "/get-help?category=Plumbing+%26+Pipe+Fitting"
+        )
+        self.assertIn(b'value="Plumbing &amp; Pipe Fitting" required checked', preselected_help.data)
 
         filtered = client.get(
             "/directory?trade=Plumbing+%26+Pipe+Fitting&ward=Rurii"
@@ -364,6 +382,8 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         self.assertIn(b"Submitted", submitted.data)
         self.assertIn(b"Send Details to My WhatsApp (Save Ref Code)", submitted.data)
+        self.assertIn(b"Recommend KaziPro to Friends", submitted.data)
+        self.assertIn(b"https://wa.me/?text=", submitted.data)
 
         self.login_fundi()
         with app.app_context():
@@ -842,16 +862,16 @@ class PaybillWorkflowTests(unittest.TestCase):
         pwa_landing = client.get("/?source=pwa")
         self.assertEqual(pwa_landing.status_code, 200)
         self.assertIn(b"/manifest.json", pwa_landing.data)
-        self.assertIn(b"/static/style.css?v=16", pwa_landing.data)
-        self.assertIn(b"/static/app.js?v=16", pwa_landing.data)
+        self.assertIn(b"/static/style.css?v=17", pwa_landing.data)
+        self.assertIn(b"/static/app.js?v=17", pwa_landing.data)
         pwa_landing.close()
         service_worker = client.get("/sw.js")
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v16", service_worker.data)
-        self.assertIn(b"/static/style.css?v=16", service_worker.data)
-        self.assertIn(b"/static/app.js?v=16", service_worker.data)
+        self.assertIn(b"kazipro-static-v17", service_worker.data)
+        self.assertIn(b"/static/style.css?v=17", service_worker.data)
+        self.assertIn(b"/static/app.js?v=17", service_worker.data)
         static_start = service_worker.data.index(
             b'if (url.pathname.startsWith("/static/"))'
         )
@@ -2490,8 +2510,20 @@ class PaybillWorkflowTests(unittest.TestCase):
             b'data-qr-url="https://kazipro.elysee.co.ke/get-help?utm_source=poster_qr"',
             response.data,
         )
+        self.assertIn(b"Full A4 Wall Poster", response.data)
+        self.assertIn(b"4-per-Page Counter &amp; Boda Stickers", response.data)
+        self.assertEqual(response.data.count(b'class="poster-sticker"'), 4)
+        self.assertIn(
+            b"UNATAFUTA FUNDI OL KALOU &amp; NYANDARUA?",
+            response.data,
+        )
+        self.assertIn(b"Piga/WhatsApp", response.data)
+        self.assertIn(
+            b"Plumber \xc2\xb7 Solar \xc2\xb7 Welder \xc2\xb7 Mechanic \xc2\xb7 Carpenter \xc2\xb7 Tailor",
+            response.data,
+        )
         self.assertIn(b"Print / Save as PDF", response.data)
-        self.assertIn(b'<script src="/static/poster-qr.js" defer></script>', response.data)
+        self.assertIn(b'<script src="/static/poster-qr.js?v=17" defer></script>', response.data)
         for trade in (
             "Building &amp; Construction Technology",
             "Plumbing &amp; Pipe Fitting",

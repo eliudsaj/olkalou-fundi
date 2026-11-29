@@ -42,7 +42,15 @@
       <strong>{{ lead.category }} · {{ lead.sub_service }}</strong>
       <span>{{ lead.area }} · {{ lead.urgency }}</span>
     </div>
+    {% if lead.status == "completed" %}
+    {% set recommendation_message = "Habari! KaziPro helped me get my job done in Ol Kalou & Nyandarua. Need a trusted artisan? Request one here: " ~ public_site_url ~ "/get-help" %}
+    {% elif assigned_fundi %}
+    {% set recommendation_message = "Habari! KaziPro connected me with a verified artisan in Ol Kalou & Nyandarua. Find trusted local help here: " ~ public_site_url ~ "/get-help" %}
+    {% else %}
+    {% set recommendation_message = "Habari! Find trusted local artisans in Ol Kalou & Nyandarua with KaziPro. Request help here: " ~ public_site_url ~ "/get-help" %}
+    {% endif %}
     <a class="button button-whatsapp mt-4 w-full" href="{{ tracking_whatsapp_url }}" target="_blank" rel="noopener noreferrer">Send Details to My WhatsApp (Save Ref Code)</a>
+    <a class="button button-outline mt-3 w-full" data-native-share data-share-title="Recommend KaziPro" data-share-text="{{ recommendation_message }}" href="https://wa.me/?text={{ recommendation_message|urlencode }}" target="_blank" rel="noopener noreferrer">Recommend KaziPro to Friends</a>
     {% if assigned_fundi %}
     <div class="track-fundi-card">
       <span class="track-verified-mark">✓</span>

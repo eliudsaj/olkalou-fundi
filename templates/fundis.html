@@ -123,6 +123,8 @@
         <a id="share-whatsapp" class="button button-whatsapp" href="https://wa.me/?text={{ share_message|urlencode }}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
         <a id="share-sms" class="button button-light" href="sms:?body={{ share_message|urlencode }}">Send SMS</a>
       </div>
+      {% set customer_share_message = "Habari! Need a trusted artisan in Ol Kalou & Nyandarua? Request one on KaziPro here: " ~ public_site_url ~ "/get-help" %}
+      <a class="button button-outline mt-3" data-native-share data-share-title="Recommend KaziPro" data-share-text="{{ customer_share_message }}" href="https://wa.me/?text={{ customer_share_message|urlencode }}" target="_blank" rel="noopener noreferrer">Recommend KaziPro to Customers</a>
       <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
       <a class="profile-link" href="{{ profile_url }}" target="_blank" rel="noopener noreferrer">Preview public profile ↗</a>
       <div class="referral-invite-card">

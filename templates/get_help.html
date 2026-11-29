@@ -65,6 +65,13 @@
     .tracking-code{display:inline-block;margin-top:14px;border:1px dashed #7ebd8d;border-radius:11px;background:#fff;padding:10px 16px;color:#08734d;font-size:23px;font-weight:950;letter-spacing:.11em}
     .confirmation-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:16px}
     .confirmation-actions a{display:inline-flex;min-height:42px;align-items:center;justify-content:center;border:1px solid #cfe0d5;border-radius:11px;background:#fff;padding:10px 13px;color:#176b4c;font-size:11px;font-weight:850}
+    .neighbor-share-card{margin-top:19px;border:1px solid #b9ddc0;border-radius:15px;background:#fff;padding:15px;text-align:left}
+    .neighbor-share-card h3{margin:0;color:#17472f;font-size:15px;font-weight:900;line-height:1.35}
+    .neighbor-share-card p{margin:6px 0 0;color:#64776b;font-size:11px;line-height:1.5}
+    .neighbor-share-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .neighbor-share-actions a,.neighbor-share-actions button{display:inline-flex;min-height:44px;align-items:center;justify-content:center;border:1px solid #cfe0d5;border-radius:11px;background:#fff;padding:10px 12px;color:#176b4c;font-size:11px;font-weight:850;text-align:center;cursor:pointer}
+    .neighbor-share-actions .neighbor-share-whatsapp{flex:1 1 220px;border-color:#08734d;background:#08734d;color:#fff}
+    .neighbor-share-feedback{min-height:16px;margin-top:7px!important;color:#08734d!important;font-size:10px!important;font-weight:800}
     .footer-note{margin-top:19px;color:#829087;text-align:center;font-size:10px}
     .smart-alert-toast-region{position:fixed;z-index:10050;top:calc(env(safe-area-inset-top,12px) + 10px);left:12px;right:12px;display:grid;gap:8px;max-width:calc(100vw - 24px);pointer-events:none}
     .smart-alert-toast{position:relative;display:flex;flex-direction:column;gap:8px;border:1px solid #b8ddc1;border-left:5px solid #17804f;border-radius:15px;background:#f0faf2;padding:12px;color:#145d39;box-shadow:0 12px 36px #12382a2b;pointer-events:auto}
@@ -77,6 +84,18 @@
     @media(max-width:390px){.page{padding-right:12px;padding-left:12px}.contact-bar{align-items:flex-start}.contact-actions{gap:5px}.contact-link{min-height:38px;padding:8px 9px;font-size:10px}.brand{font-size:15px}.brand-mark{width:34px;height:34px}.step{gap:5px;padding:7px 5px;font-size:9px}.step-number{width:19px;height:19px}.location-row{grid-template-columns:1fr}.gps-button{width:100%}}
   </style>
 </head>
+{% set neighbor_share_message = "Habari! Nimetumia KaziPro kupata fundi wa kuaminika hapa Ol Kalou & Nyandarua kwa sekunde chache tu 🔧⚡ Jaribu hapa 👉 " ~ public_site_url ~ "/get-help" %}
+{% macro neighbor_share_card() %}
+  <div class="neighbor-share-card">
+    <h3>📣 Help a neighbor find trusted local help</h3>
+    <p>Know someone who needs a reliable fundi? Share KaziPro with them.</p>
+    <div class="neighbor-share-actions">
+      <a class="neighbor-share-whatsapp" data-native-share data-share-title="KaziPro" data-share-text="{{ neighbor_share_message }}" href="https://wa.me/?text={{ neighbor_share_message|urlencode }}" target="_blank" rel="noopener noreferrer">📲 Share KaziPro With a Neighbor on WhatsApp</a>
+      <button type="button" data-copy-text="{{ neighbor_share_message }}" data-copy-feedback="neighbor-share-feedback">Copy Link</button>
+    </div>
+    <p class="neighbor-share-feedback" id="neighbor-share-feedback" aria-live="polite"></p>
+  </div>
+{% endmacro %}
 <body data-admin-whatsapp-phone="{{ admin_whatsapp_phone }}">
   <div id="smart-alert-toast-region" class="smart-alert-toast-region" aria-live="polite" aria-relevant="additions"></div>
   <main class="page">
@@ -111,9 +130,10 @@
         <a href="{{ url_for('track') }}">Track my request</a>
         <a href="{{ url_for('get_help') }}">Request another artisan</a>
       </div>
+      {{ neighbor_share_card() }}
     </section>
     {% else %}
-    <form class="booking-card" method="post" action="{{ url_for('get_help') }}" data-ajax-form>
+    <form class="booking-card" method="post" action="{{ url_for('get_help') }}" data-ajax-form data-get-help-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if error_message %}<p class="form-error" role="alert">{{ error_message }}</p>{% endif %}
 
@@ -135,7 +155,7 @@
           ] %}
           {% for category, label, icon in trade_tiles %}
           <label class="trade-tile">
-            <input type="radio" name="category" value="{{ category }}" required {% if request.form.get('category') == category %}checked{% endif %}>
+            <input type="radio" name="category" value="{{ category }}" required {% if request.form.get('category', selected_category) == category %}checked{% endif %}>
             <span class="trade-tile-content"><span class="trade-tile-icon" aria-hidden="true">{{ icon }}</span><strong>{{ label }}</strong></span>
           </label>
           {% endfor %}
@@ -176,6 +196,18 @@
 
       <button class="submit-button" type="submit">Request a trusted artisan <span aria-hidden="true">→</span></button>
     </form>
+    <section class="confirmation" id="get-help-success" aria-live="polite" hidden>
+      <span class="confirmation-mark" aria-hidden="true">✓</span>
+      <h2>Your request is live</h2>
+      <p>Verified local artisans are reviewing your request and will contact you shortly.</p>
+      <span class="tracking-code" id="get-help-success-code"></span>
+      <p>Keep this code and your phone number to check the request status.</p>
+      <div class="confirmation-actions">
+        <a id="get-help-success-track" href="{{ url_for('track') }}">Track my request</a>
+        <a href="{{ url_for('get_help') }}">Request another artisan</a>
+      </div>
+      {{ neighbor_share_card() }}
+    </section>
     {% endif %}
 
     <p class="footer-note">Trusted local connections across Ol Kalou &amp; Nyandarua.</p>
@@ -193,6 +225,6 @@
       });
     });
   </script>
-  <script src="{{ url_for('static', filename='app.js', v='16') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v='17') }}" defer></script>
 </body>
 </html>
