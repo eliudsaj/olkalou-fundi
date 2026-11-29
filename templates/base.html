@@ -41,7 +41,7 @@
   {% if custom_ad_script %}{{ custom_ad_script|safe }}{% endif %}
   <title>{% block title %}{{ seo_meta.title }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='14') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='15') }}">
 </head>
 <body class="min-h-screen bg-stone-50 text-slate-900 antialiased" data-admin-whatsapp-phone="{{ admin_whatsapp_phone }}">
   <div id="smart-alert-toast-region" class="smart-alert-toast-region" aria-live="polite" aria-relevant="additions"></div>
@@ -110,9 +110,6 @@
     <button id="install-prompt-action" class="button button-primary" type="button">Install App</button>
     <p id="install-prompt-instructions" class="install-prompt-instructions" hidden></p>
   </aside>
-  <button id="install-app-floating" class="floating-install-launcher" type="button" aria-label="Show KaziPro install options" hidden>
-    <span aria-hidden="true">↓</span> Install KaziPro App
-  </button>
   <aside id="support-chat-widget" class="support-chat-widget">
     <section id="support-chat-panel" class="support-chat-panel" aria-label="KaziPro support chat" hidden>
       <div class="support-chat-heading">
@@ -137,6 +134,6 @@
   {% if request.endpoint == "home" %}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   {% endif %}
-  <script src="{{ url_for('static', filename='app.js', v='14') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v='15') }}" defer></script>
 </body>
 </html>

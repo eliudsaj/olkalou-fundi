@@ -19,12 +19,17 @@
   ].filter(Boolean);
   const iosInstallTip = document.getElementById("ios-install-tip");
   const installPromptCard = document.getElementById("install-prompt-card");
-  const installPromptLauncher = document.getElementById("install-app-floating");
   const installPromptAction = document.getElementById("install-prompt-action");
   const installPromptInstructions = document.getElementById("install-prompt-instructions");
   const installPromptDismiss = document.getElementById("install-prompt-dismiss");
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const installSessionKey = "kazipro-install-prompt-hidden-session";
+  const installDismissedKey = "kazipro-install-prompt-dismissed-at";
+  const installDismissalDuration = 7 * 24 * 60 * 60 * 1000;
   let deferredInstallPrompt = null;
+  let installAutoHideTimer = null;
+  let installInstructionsTimer = null;
+  let installFadeTimer = null;
   const isStandalone =
     window.matchMedia?.("(display-mode: standalone)").matches || Boolean(navigator.standalone);
 
@@ -43,35 +48,98 @@
     }
   }
 
-  function showInstallCard() {
-    if (installPromptCard) installPromptCard.hidden = false;
-    if (installPromptLauncher) installPromptLauncher.hidden = true;
+  function canShowInstallCard() {
+    try {
+      if (window.sessionStorage.getItem(installSessionKey) === "true") return false;
+      const dismissedAt = Number(window.localStorage.getItem(installDismissedKey));
+      if (dismissedAt && Date.now() - dismissedAt < installDismissalDuration) return false;
+      if (dismissedAt) window.localStorage.removeItem(installDismissedKey);
+    } catch (error) {
+      console.error("Could not read install prompt preferences:", error);
+    }
+    return true;
   }
 
-  function hideInstallOptions(installed = false) {
+  function markInstallPromptHidden(dismissed = false) {
+    try {
+      window.sessionStorage.setItem(installSessionKey, "true");
+      if (dismissed) {
+        window.localStorage.setItem(installDismissedKey, String(Date.now()));
+      }
+    } catch (error) {
+      console.error("Could not save install prompt preferences:", error);
+    }
+  }
+
+  function hideInstallCard({ dismissed = false, installed = false } = {}) {
+    window.clearTimeout(installAutoHideTimer);
+    window.clearTimeout(installInstructionsTimer);
+    markInstallPromptHidden(dismissed || installed);
+    if (installPromptCard && !installPromptCard.hidden) {
+      installPromptCard.classList.add("is-hiding");
+      installPromptCard.setAttribute("aria-hidden", "true");
+      window.clearTimeout(installFadeTimer);
+      installFadeTimer = window.setTimeout(() => {
+        installPromptCard.hidden = true;
+        installPromptCard.classList.remove("is-hiding");
+      }, 220);
+    } else if (installPromptCard) {
+      installPromptCard.hidden = true;
+    }
     installButtons.forEach((button) => {
       button.hidden = true;
     });
     if (iosInstallTip) iosInstallTip.hidden = true;
-    if (installPromptCard) installPromptCard.hidden = true;
-    if (installPromptLauncher) installPromptLauncher.hidden = installed;
+  }
+
+  function showInstallCard() {
+    if (!installPromptCard || !canShowInstallCard()) return;
+    window.clearTimeout(installAutoHideTimer);
+    window.clearTimeout(installFadeTimer);
+    installPromptCard.hidden = false;
+    installPromptCard.classList.remove("is-hiding");
+    installPromptCard.setAttribute("aria-hidden", "false");
+    installAutoHideTimer = window.setTimeout(() => hideInstallCard(), 10_000);
+  }
+
+  async function triggerInstallPrompt() {
+    window.clearTimeout(installAutoHideTimer);
+    if (!deferredInstallPrompt) {
+      if (installPromptInstructions) {
+        installPromptInstructions.textContent = isIos
+          ? "Tap Share → Add to Home Screen."
+          : "Tap browser menu (⋮ or Share) → Add to Home Screen.";
+        installPromptInstructions.hidden = false;
+      }
+      window.clearTimeout(installInstructionsTimer);
+      installInstructionsTimer = window.setTimeout(() => hideInstallCard(), 5_000);
+      return;
+    }
+
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice.outcome === "accepted") await recordPwaInstall();
+    } catch (error) {
+      console.error("Could not start app installation:", error);
+    } finally {
+      hideInstallCard({ dismissed: true });
+    }
   }
 
   if (isStandalone) {
-    hideInstallOptions(true);
+    hideInstallCard({ installed: true });
     recordPwaInstall();
-  } else {
-    showInstallCard();
+  } else if (canShowInstallCard()) {
     if (installPromptInstructions) {
       installPromptInstructions.textContent = isIos
-        ? "On iPhone Safari, tap Share → Add to Home Screen."
-        : "Tap here to try one-tap install, or use your browser menu → Install KaziPro / Add to Home Screen.";
+        ? "Tap Share → Add to Home Screen."
+        : "Tap Install App to add KaziPro to your home screen.";
       installPromptInstructions.hidden = false;
     }
-    if (installPromptAction) {
-      installPromptAction.textContent = isIos ? "How to install" : "Install / Add to Home Screen";
-    }
-    if (iosInstallTip && isIos) iosInstallTip.hidden = false;
+    showInstallCard();
   }
 
   window.addEventListener("beforeinstallprompt", (event) => {
@@ -83,53 +151,20 @@
       button.hidden = false;
     });
     if (iosInstallTip) iosInstallTip.hidden = true;
+    if (!isStandalone && canShowInstallCard()) showInstallCard();
   });
 
   installButtons.forEach((button) => {
-    button.addEventListener("click", async () => {
-      if (!deferredInstallPrompt) return;
-      try {
-        await deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
-        if (choice.outcome === "accepted") await recordPwaInstall();
-      } catch (error) {
-        console.error("Could not start app installation:", error);
-      } finally {
-        deferredInstallPrompt = null;
-        hideInstallOptions();
-      }
-    });
+    button.addEventListener("click", triggerInstallPrompt);
   });
 
   installPromptDismiss?.addEventListener("click", () => {
-    if (installPromptCard) installPromptCard.hidden = true;
-    if (installPromptLauncher) installPromptLauncher.hidden = false;
+    hideInstallCard({ dismissed: true });
   });
-  installPromptLauncher?.addEventListener("click", showInstallCard);
-  installPromptAction?.addEventListener("click", async () => {
-    if (deferredInstallPrompt) {
-      try {
-        await deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
-        if (choice.outcome === "accepted") await recordPwaInstall();
-      } catch (error) {
-        console.error("Could not start app installation:", error);
-      } finally {
-        deferredInstallPrompt = null;
-        hideInstallOptions();
-      }
-      return;
-    }
-    if (installPromptInstructions) {
-      installPromptInstructions.textContent = isIos
-        ? "On iPhone Safari, tap Share → Add to Home Screen."
-        : "Open your browser menu and choose Install KaziPro or Add to Home Screen.";
-      installPromptInstructions.hidden = false;
-    }
-  });
+  installPromptAction?.addEventListener("click", triggerInstallPrompt);
   window.addEventListener("appinstalled", () => {
     recordPwaInstall();
-    hideInstallOptions(true);
+    hideInstallCard({ installed: true });
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch((error) => {

@@ -1268,11 +1268,11 @@ def web_manifest():
         short_name="KaziPro",
         description="Certified VTC and site-trained artisans in Ol Kalou and Nyandarua.",
         id="/",
-        start_url="/?source=pwa",
+        start_url="/",
         scope="/",
         display="standalone",
         orientation="portrait-primary",
-        background_color="#f8faf8",
+        background_color="#ffffff",
         theme_color="#065f46",
         icons=[
             {
