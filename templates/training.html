@@ -45,10 +45,11 @@
         </div>
         <span class="training-secure-label">Official form</span>
       </div>
+      {% if training_google_form_embed_url %}
       <div class="training-embed-frame">
         <iframe
           title="KaziPro Day 1 Student Registration Google Form"
-          src="https://google.com"
+          src="{{ training_google_form_embed_url }}"
           loading="lazy"
           referrerpolicy="strict-origin-when-cross-origin"
           allow="clipboard-write"
@@ -56,7 +57,12 @@
           height="1150"
           frameborder="0">Loading registration form…</iframe>
       </div>
-      <p class="training-embed-note">Form not loading? The Google Form embed URL can be updated here; use Quick Details to register with the training team in the meantime.</p>
+      <p class="training-embed-note">Form not loading? Switch to the Quick Details tab to register with the training team in the meantime.</p>
+      {% else %}
+      <div class="notice notice-warn" role="status">
+        The online registration form is not configured yet. Switch to the <strong>Quick Details</strong> tab to register with the training team.
+      </div>
+      {% endif %}
     </section>
 
     <section class="training-tab-panel" id="quick-details-panel" role="tabpanel" aria-labelledby="quick-details-tab" data-training-panel="quick" hidden>
@@ -139,16 +145,23 @@
         <span class="training-action-icon" aria-hidden="true">✉</span>
         <h3>Join Training WhatsApp Group</h3>
         <p>Join the cohort group for schedules, practical task instructions, and support. Once inside, reply <strong>DONE</strong> so the team can confirm you joined.</p>
-        <a class="button training-whatsapp-button" href="https://whatsapp.com" target="_blank" rel="noopener noreferrer">Join the WhatsApp Group <span aria-hidden="true">→</span></a>
+        {% if training_whatsapp_group_url %}
+        <a class="button training-whatsapp-button" href="{{ training_whatsapp_group_url }}" target="_blank" rel="noopener">Join the WhatsApp Group <span aria-hidden="true">→</span></a>
+        {% else %}
+        {% set group_link_message = "Hello KaziPro, please share the Online Micro-Gigs & AI Data Training cohort WhatsApp group link with me." %}
+        <a class="button training-whatsapp-button" href="https://wa.me/{{ admin_whatsapp_phone }}?text={{ group_link_message|urlencode }}" target="_blank" rel="noopener">Ask for the WhatsApp Group Link <span aria-hidden="true">→</span></a>
+        {% endif %}
         <span class="training-action-hint">Remember to reply “DONE” in the group.</span>
       </article>
+      {% if training_intasend_payment_url %}
       <article class="training-action-card training-payment-card">
         <span class="training-action-icon" aria-hidden="true">KES</span>
         <h3>Complete Cohort Commitment Fee <span>(Optional)</span></h3>
         <p>If your cohort has a registration fee, use the secure IntaSend payment page. This step is optional unless your cohort instructions say otherwise.</p>
-        <a class="button button-primary training-payment-button" href="https://intasend.com" target="_blank" rel="noopener noreferrer">Pay via M-Pesa / IntaSend <span aria-hidden="true">→</span></a>
+        <a class="button button-primary training-payment-button" href="{{ training_intasend_payment_url }}" target="_blank" rel="noopener">Pay via M-Pesa / IntaSend <span aria-hidden="true">→</span></a>
         <span class="training-action-hint">Only pay the amount communicated by your cohort lead.</span>
       </article>
+      {% endif %}
     </div>
   </div>
 </section>

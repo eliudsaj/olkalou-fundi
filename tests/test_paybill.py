@@ -57,7 +57,15 @@ app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 class PaybillWorkflowTests(unittest.TestCase):
     def test_training_onboarding_page_has_metadata_registration_and_next_steps(self):
         client = app.test_client()
-        response = client.get("/training")
+        with patch.dict(
+            app.config,
+            {
+                "TRAINING_GOOGLE_FORM_EMBED_URL": "",
+                "TRAINING_WHATSAPP_GROUP_URL": "",
+                "TRAINING_INTASEND_PAYMENT_URL": "",
+            },
+        ):
+            response = client.get("/training")
         self.assertEqual(response.status_code, 200)
         page = response.data
         title = b"KaziPro Digital Micro-Gigs Training | Ol Kalou &amp; Nyandarua"
@@ -76,9 +84,9 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"Verified global platforms", page)
         self.assertIn(b"Live practical tasks", page)
         self.assertIn(b'href="/training"', page)
-        self.assertIn(b'src="https://google.com"', page)
-        self.assertIn(b'width="100%"', page)
-        self.assertIn(b'height="1150"', page)
+        self.assertIn(b"online registration form is not configured yet", page)
+        self.assertIn(b"Switch to the <strong>Quick Details</strong> tab", page)
+        self.assertNotIn(b'title="KaziPro Day 1 Student Registration Google Form"', page)
         for field in (
             b'name="full_name"',
             b'name="whatsapp_number"',
@@ -90,9 +98,51 @@ class PaybillWorkflowTests(unittest.TestCase):
             b'name="payout_methods"',
         ):
             self.assertIn(field, page)
-        self.assertIn(b"https://whatsapp.com", page)
-        self.assertIn(b"https://intasend.com", page)
+        fallback_link = re.search(
+            rb'href="(https://wa\.me/\d+\?text=[^"]+)"',
+            page,
+        )
+        self.assertIsNotNone(fallback_link)
+        fallback_message = parse_qs(
+            urlsplit(fallback_link.group(1).decode()).query
+        )["text"][0]
+        self.assertIn("please share the Online Micro-Gigs", fallback_message)
+        self.assertNotIn(b"Complete Cohort Commitment Fee", page)
         self.assertIn(b"id=\"support-chat-widget\"", page)
+        response.close()
+
+    def test_training_urls_render_configured_embed_invite_and_payment(self):
+        client = app.test_client()
+        form_url = "https://docs.google.com/forms/d/e/sample/viewform?embedded=true"
+        group_url = "https://chat.whatsapp.com/cohortInvite"
+        payment_url = "https://payment.intasend.com/pay/cohortFee"
+        with patch.dict(
+            app.config,
+            {
+                "TRAINING_GOOGLE_FORM_EMBED_URL": form_url,
+                "TRAINING_WHATSAPP_GROUP_URL": group_url,
+                "TRAINING_INTASEND_PAYMENT_URL": payment_url,
+            },
+        ):
+            response = client.get("/training")
+
+        page = response.data
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            b'src="https://docs.google.com/forms/d/e/sample/viewform?embedded=true"',
+            page,
+        )
+        self.assertIn(b'width="100%"', page)
+        self.assertIn(b'height="1150"', page)
+        self.assertIn(
+            b'href="https://chat.whatsapp.com/cohortInvite" target="_blank" rel="noopener"',
+            page,
+        )
+        self.assertIn(
+            b'href="https://payment.intasend.com/pay/cohortFee" target="_blank" rel="noopener"',
+            page,
+        )
+        self.assertIn(b"Complete Cohort Commitment Fee", page)
         response.close()
 
     def test_training_page_uses_shared_registration_interactions(self):

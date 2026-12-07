@@ -457,6 +457,15 @@ app.config["BASE_URL"] = os.getenv(
 app.config["PUBLIC_SITE_URL"] = os.getenv(
     "PUBLIC_SITE_URL", "https://kazipro.elysee.co.ke"
 ).rstrip("/")
+app.config["TRAINING_GOOGLE_FORM_EMBED_URL"] = os.getenv(
+    "TRAINING_GOOGLE_FORM_EMBED_URL", ""
+).strip()
+app.config["TRAINING_WHATSAPP_GROUP_URL"] = os.getenv(
+    "TRAINING_WHATSAPP_GROUP_URL", ""
+).strip()
+app.config["TRAINING_INTASEND_PAYMENT_URL"] = os.getenv(
+    "TRAINING_INTASEND_PAYMENT_URL", ""
+).strip()
 google_review_url = os.getenv("GOOGLE_REVIEW_URL", "#reviews").strip() or "#reviews"
 google_review_parts = urlsplit(google_review_url)
 app.config["GOOGLE_REVIEW_URL"] = (
@@ -1539,7 +1548,12 @@ def privacy():
 
 @app.get("/training")
 def training():
-    return render_template("training.html")
+    return render_template(
+        "training.html",
+        training_google_form_embed_url=app.config["TRAINING_GOOGLE_FORM_EMBED_URL"],
+        training_whatsapp_group_url=app.config["TRAINING_WHATSAPP_GROUP_URL"],
+        training_intasend_payment_url=app.config["TRAINING_INTASEND_PAYMENT_URL"],
+    )
 
 
 @app.get("/robots.txt")
