@@ -274,6 +274,16 @@ class PaybillWorkflowTests(unittest.TestCase):
         )
         response.close()
 
+        demo_client = app.test_client()
+        token, _ = self.csrf_token(demo_client, "/admin")
+        demo_client.post(
+            "/admin",
+            data={"csrf_token": token, "demo_login": "true"},
+        )
+        self.assertEqual(
+            demo_client.get("/admin/training/export.csv").status_code, 403
+        )
+
     def test_training_page_uses_shared_registration_interactions(self):
         client = app.test_client()
         script = client.get("/static/app.js").get_data(as_text=True)
