@@ -823,6 +823,277 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(match, f"No CSRF token rendered at {path}")
         return match.group(1).decode(), response.data
 
+    def login_admin(self, client=None):
+        client = client or app.test_client()
+        token, _ = self.csrf_token(client, "/admin")
+        response = client.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        token, _ = self.csrf_token(client, "/admin")
+        return client, token
+
+    def test_admin_crud_for_managed_resources_and_action_controls(self):
+        client, token = self.login_admin()
+        dashboard = client.get("/admin")
+        for control in (
+            b"Add New Customer Lead",
+            b"Add New Artisan",
+            b"Add New Student",
+            b"Add New Review",
+            b"Add New Sponsor",
+            b"Add New Callback",
+            b"<th>Actions</th>",
+            b">View</summary>",
+            b">Edit</summary>",
+            b">Delete</button>",
+        ):
+            self.assertIn(control, dashboard.data)
+
+        sponsor_response = client.post(
+            "/admin/sponsors",
+            data={
+                "csrf_token": token,
+                "business_name": "Ol Kalou Hardware",
+                "tagline": "Building supplies",
+                "website_url": "https://example.com",
+                "placement": "home_middle",
+            },
+        )
+        self.assertEqual(sponsor_response.status_code, 302)
+        with app.app_context():
+            sponsor = SponsorAd.query.filter_by(
+                business_name="Ol Kalou Hardware"
+            ).one()
+            sponsor_id = sponsor.id
+        self.assertEqual(
+            client.post(
+                f"/admin/sponsors/{sponsor_id}/edit",
+                data={
+                    "csrf_token": token,
+                    "business_name": "Ol Kalou Builders",
+                    "tagline": "Mabati and cement",
+                    "website_url": "https://example.com",
+                    "placement": "directory_top",
+                },
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            self.assertEqual(
+                db.session.get(SponsorAd, sponsor_id).business_name,
+                "Ol Kalou Builders",
+            )
+        self.assertEqual(
+            client.post(
+                f"/admin/sponsors/{sponsor_id}/delete",
+                data={"csrf_token": token},
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            self.assertIsNone(db.session.get(SponsorAd, sponsor_id))
+
+        review_response = client.post(
+            "/admin/reviews",
+            data={
+                "csrf_token": token,
+                "reviewer_name": "Joyce",
+                "ward": "Rurii",
+                "trade_name": "Plumbing",
+                "rating": "5",
+                "comment": "Quick and careful service.",
+                "is_approved": "false",
+            },
+        )
+        self.assertEqual(review_response.status_code, 302)
+        with app.app_context():
+            review = CustomerReview.query.filter_by(reviewer_name="Joyce").one()
+            review_id = review.id
+        self.assertEqual(
+            client.post(
+                f"/admin/reviews/{review_id}/edit",
+                data={
+                    "csrf_token": token,
+                    "reviewer_name": "Joyce Wanjiku",
+                    "ward": "Rurii",
+                    "trade_name": "Plumbing",
+                    "rating": "4",
+                    "comment": "Updated review.",
+                    "is_approved": "true",
+                },
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            review = db.session.get(CustomerReview, review_id)
+            self.assertEqual(review.reviewer_name, "Joyce Wanjiku")
+            self.assertTrue(review.is_approved)
+        self.assertEqual(
+            client.post(
+                f"/admin/reviews/{review_id}/delete",
+                data={"csrf_token": token},
+            ).status_code,
+            302,
+        )
+
+        student_payload = {
+            "csrf_token": token,
+            "full_name": "Amina Wanjiku",
+            "whatsapp_number": "0712345678",
+            "work_gmail": "amina@gmail.com",
+            "primary_device": "Laptop",
+            "internet_access": "Home/Office Wi-Fi",
+            "national_id_status": "Has Physical ID",
+            "experience_level": "Complete Beginner",
+            "payout_methods": ["M-Pesa"],
+        }
+        self.assertEqual(
+            client.post("/admin/training/students", data=student_payload).status_code,
+            302,
+        )
+        with app.app_context():
+            student = TrainingStudent.query.filter_by(full_name="Amina Wanjiku").one()
+            student_id = student.id
+        student_payload["full_name"] = "Amina Njeri"
+        self.assertEqual(
+            client.post(
+                f"/admin/training/students/{student_id}/edit",
+                data=student_payload,
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            self.assertEqual(
+                db.session.get(TrainingStudent, student_id).full_name, "Amina Njeri"
+            )
+        self.assertEqual(
+            client.post(
+                f"/admin/training/students/{student_id}/delete",
+                data={"csrf_token": token},
+            ).status_code,
+            302,
+        )
+
+        callback_payload = {
+            "csrf_token": token,
+            "name": "Peter Maina",
+            "phone": "0712345678",
+            "interest": "Need an Artisan",
+            "ward": "Rurii",
+            "utm_source": "direct",
+        }
+        self.assertEqual(
+            client.post("/admin/marketing-leads", data=callback_payload).status_code,
+            302,
+        )
+        with app.app_context():
+            callback = MarketingLead.query.filter_by(name="Peter Maina").one()
+            callback_id = callback.id
+        callback_payload["name"] = "Peter Njoroge"
+        self.assertEqual(
+            client.post(
+                f"/admin/marketing-leads/{callback_id}/edit",
+                data=callback_payload,
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            self.assertEqual(
+                db.session.get(MarketingLead, callback_id).name, "Peter Njoroge"
+            )
+        self.assertEqual(
+            client.post(
+                f"/admin/marketing-leads/{callback_id}/delete",
+                data={"csrf_token": token},
+            ).status_code,
+            302,
+        )
+
+        lead_payload = {
+            "csrf_token": token,
+            "category": "Plumbing & Pipe Fitting",
+            "sub_service": "Pipe Repairs & Leaks",
+            "area": "Ol Kalou Town",
+            "urgency": "Today",
+            "description": "Kitchen pipe leak.",
+            "customer_name": "Mary",
+            "customer_phone": "0712345678",
+        }
+        self.assertEqual(
+            client.post("/admin/leads", data=lead_payload).status_code, 302
+        )
+        with app.app_context():
+            lead = Lead.query.filter_by(customer_name="Mary").one()
+            lead_id = lead.id
+        lead_payload.update(
+            {
+                "customer_name": "Mary Wanjiku",
+                "status": "completed",
+            }
+        )
+        self.assertEqual(
+            client.post(
+                f"/admin/leads/{lead_id}/edit",
+                data=lead_payload,
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            lead = db.session.get(Lead, lead_id)
+            self.assertEqual(lead.customer_name, "Mary Wanjiku")
+            self.assertEqual(lead.status, "completed")
+        self.assertEqual(
+            client.post(
+                f"/admin/leads/{lead_id}/delete",
+                data={"csrf_token": token},
+            ).status_code,
+            302,
+        )
+
+        artisan_payload = {
+            "csrf_token": token,
+            "fundi_name": "James Njoroge",
+            "phone": "0719876543",
+            "pin": "5678",
+            "credits": "0",
+            "training_background": "On-Site / Apprenticeship Trained",
+            "trades": ["Plumbing & Pipe Fitting"],
+            "zones": ["Ol Kalou Town"],
+        }
+        self.assertEqual(
+            client.post("/admin/fundis", data=artisan_payload).status_code, 302
+        )
+        with app.app_context():
+            artisan = Fundi.query.filter_by(phone="0719876543").one()
+            artisan_id = artisan.id
+        artisan_payload.pop("pin")
+        artisan_payload.update(
+            {"fundi_name": "James K. Njoroge", "credits": "2"}
+        )
+        self.assertEqual(
+            client.post(
+                f"/admin/fundis/{artisan_id}/edit",
+                data=artisan_payload,
+            ).status_code,
+            302,
+        )
+        with app.app_context():
+            artisan = db.session.get(Fundi, artisan_id)
+            self.assertEqual(artisan.fundi_name, "James K. Njoroge")
+            self.assertEqual(artisan.credits, 2)
+        self.assertEqual(
+            client.post(
+                f"/admin/fundis/{artisan_id}/delete",
+                data={"csrf_token": token},
+            ).status_code,
+            302,
+        )
+
     def login_fundi(self):
         token, _ = self.csrf_token(self.fundi_client, "/fundis")
         response = self.fundi_client.post(
@@ -1107,7 +1378,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         pwa_landing = client.get("/?source=pwa")
         self.assertEqual(pwa_landing.status_code, 200)
         self.assertIn(b"/manifest.json", pwa_landing.data)
-        self.assertIn(b"/static/style.css?v=18", pwa_landing.data)
+        self.assertIn(b"/static/style.css?v=19", pwa_landing.data)
         self.assertIn(b"/static/app.js?v=19", pwa_landing.data)
         pwa_landing.close()
         service_worker = client.get("/sw.js")
@@ -1115,7 +1386,7 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
         self.assertIn(b"kazipro-static-v19", service_worker.data)
-        self.assertIn(b"/static/style.css?v=18", service_worker.data)
+        self.assertIn(b"/static/style.css?v=19", service_worker.data)
         self.assertIn(b"/static/app.js?v=19", service_worker.data)
         static_start = service_worker.data.index(
             b'if (url.pathname.startsWith("/static/"))'

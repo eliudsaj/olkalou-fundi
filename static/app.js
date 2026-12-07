@@ -854,6 +854,20 @@
       if (!window.confirm(form.dataset.confirm)) event.preventDefault();
     });
   });
+  document.querySelectorAll("#admin-dashboard form").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (event.defaultPrevented || form.matches("[data-ajax-form]")) return;
+      const submitter = event.submitter;
+      if (!submitter || submitter.disabled) {
+        if (submitter?.disabled) event.preventDefault();
+        return;
+      }
+      submitter.disabled = true;
+      submitter.dataset.originalLabel = submitter.textContent;
+      submitter.textContent = form.dataset.confirm ? "Deleting…" : "Saving…";
+      form.setAttribute("aria-busy", "true");
+    });
+  });
 
   const bookingForm = document.getElementById("booking-form");
   const selectedCategory = document.getElementById("selected-category");
@@ -1021,7 +1035,11 @@
       if (event.defaultPrevented) return;
       event.preventDefault();
       const submitter = event.submitter;
-      if (submitter) submitter.disabled = true;
+      const originalLabel = submitter?.textContent;
+      if (submitter) {
+        submitter.disabled = true;
+        submitter.textContent = "Saving…";
+      }
       form.setAttribute("aria-busy", "true");
       const pendingToast = showSmartAlertToast({
         ok: true,
@@ -1112,7 +1130,10 @@
         });
       } finally {
         form.removeAttribute("aria-busy");
-        if (submitter) submitter.disabled = false;
+        if (submitter) {
+          submitter.disabled = false;
+          submitter.textContent = originalLabel;
+        }
       }
     });
   });

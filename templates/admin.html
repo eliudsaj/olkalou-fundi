@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Admin dashboard | KaziPro{% endblock %}
 {% block content %}
-<section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+<section id="admin-dashboard" class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
 {% if not is_admin %}
   <div class="booking-card mx-auto max-w-md">
     <p class="section-kicker">ADMIN ACCESS</p><h1 class="page-title text-3xl">Sign in to manage</h1>
@@ -43,7 +43,7 @@
     </div>
     <div class="table-wrap mt-4">
       <table class="paybill-admin-table">
-        <thead><tr><th>M-Pesa code</th><th>Artisan</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Review</th></tr></thead>
+        <thead><tr><th>M-Pesa code</th><th>Artisan</th><th>Amount / credits</th><th>Sender phone</th><th>Submitted</th><th>Actions</th></tr></thead>
         <tbody>
         {% for payment in pending_paybill_payments %}
           <tr>
@@ -53,6 +53,7 @@
             <td>{{ payment.sender_phone }}</td>
             <td>{{ payment.created_at.strftime("%d %b %Y, %H:%M") }}</td>
             <td class="actions-cell paybill-review-actions">
+              <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ payment.mpesa_code }}</strong><p>{{ payment.fundi.fundi_name or "Name not provided" }} · {{ payment.fundi.phone }}</p><p>KES {{ payment.amount_kes }} · {{ payment.credits_requested }} credit(s)</p><p>Sender {{ payment.sender_phone }} · {{ payment.created_at.strftime("%d %b %Y, %H:%M") }}</p><p>Status: {{ payment.status|title }}</p></div></details>
               <form method="post" action="{{ url_for('admin_paybill_payment', payment_id=payment.id, action='approve') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="table-action" type="submit">Approve &amp; Credit Artisan</button>
@@ -69,7 +70,7 @@
         </tbody>
       </table>
     </div>
-    <p class="field-hint mt-2">Match each code and amount against the Safaricom Paybill statement before approving.</p>
+    <p class="field-hint mt-2">Match each code and amount against the Safaricom Paybill statement before approving. Payment records are retained as an audit trail; they can be approved or rejected, not edited or deleted.</p>
   </section>
   {% endif %}
 
@@ -117,18 +118,70 @@
         </tbody>
       </table>
     </div>
+    <div id="marketing-leads" class="section-title-row mt-6">
+      <div><p class="section-kicker">CALLBACK REQUESTS</p><h3 class="section-title">Marketing Leads</h3></div>
+      {% if not is_demo_admin and allow_admin_actions %}<a class="button button-primary" href="#add-marketing-lead">Add New Callback</a>{% endif %}
+    </div>
+    {% if not is_demo_admin and allow_admin_actions %}
+    <form id="add-marketing-lead" class="admin-create-form mt-4" method="post" action="{{ url_for('admin_create_marketing_lead') }}">
+      <h3>Add New Callback Lead</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="admin-form-grid">
+        <label class="field-label">Name<input name="name" maxlength="80" required></label>
+        <label class="field-label">Phone<input name="phone" type="tel" placeholder="0712 345 678" required></label>
+        <label class="field-label">Interest<select name="interest">{% for interest in marketing_interests %}<option>{{ interest }}</option>{% endfor %}</select></label>
+        <label class="field-label">Ward / area<input name="ward" maxlength="120" required></label>
+        <label class="field-label">Source<select name="utm_source">{% for source, label in marketing_sources.items() %}<option value="{{ source }}">{{ label }}</option>{% endfor %}</select></label>
+      </div>
+      <button class="button button-primary" type="submit">Add Callback</button>
+    </form>
+    {% endif %}
+    <div class="table-wrap mt-4">
+      <table class="marketing-lead-admin-table">
+        <thead><tr><th>Name</th><th>Phone</th><th>Interest</th><th>Area</th><th>Source</th><th>Date</th><th>Actions</th></tr></thead>
+        <tbody>
+        {% for lead in marketing_leads %}
+          <tr>
+            <td><strong>{{ lead.name }}</strong></td>
+            <td>{{ mask_phone(lead.phone) if (is_demo_admin or not allow_admin_actions) else lead.phone }}</td>
+            <td>{{ lead.interest }}</td>
+            <td>{{ lead.ward }}</td>
+            <td>{{ marketing_sources.get(lead.utm_source, "Other") }}</td>
+            <td>{{ lead.created_at.strftime("%d %b %Y") }}</td>
+            <td class="actions-cell">
+              <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ lead.name }}</strong><p>{{ mask_phone(lead.phone) if (is_demo_admin or not allow_admin_actions) else lead.phone }}</p><p>{{ lead.interest }} · {{ lead.ward }} · {{ marketing_sources.get(lead.utm_source, "Other") }}</p><p>{{ lead.created_at.strftime("%d %b %Y, %H:%M") }}</p></div></details>
+              {% if not is_demo_admin and allow_admin_actions %}
+              <details class="admin-row-details"><summary class="table-action">Edit</summary><form class="admin-edit-form" method="post" action="{{ url_for('admin_edit_marketing_lead', lead_id=lead.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="field-label">Name<input name="name" value="{{ lead.name }}" maxlength="80" required></label>
+                <label class="field-label">Phone<input name="phone" value="{{ lead.phone }}" required></label>
+                <label class="field-label">Interest<select name="interest">{% for interest in marketing_interests %}<option {% if lead.interest == interest %}selected{% endif %}>{{ interest }}</option>{% endfor %}</select></label>
+                <label class="field-label">Area<input name="ward" value="{{ lead.ward }}" maxlength="120" required></label>
+                <label class="field-label">Source<select name="utm_source">{% for source, label in marketing_sources.items() %}<option value="{{ source }}" {% if lead.utm_source == source %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                <button class="table-action" type="submit">Save Changes</button>
+              </form></details>
+              <form method="post" action="{{ url_for('admin_delete_marketing_lead', lead_id=lead.id) }}" data-confirm="Delete this marketing callback lead? This cannot be undone."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="table-action danger" type="submit">Delete</button></form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty-cell">No marketing callback leads have been captured.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
     <p class="field-hint mt-2">Visitor IDs are salted daily hashes; raw IP addresses and browser identifiers are not stored. CSV contact numbers are masked in read-only demo access.</p>
   </section>
 
   <section id="sponsors" class="analytics-card sponsor-manager mt-7">
     <div class="section-title-row">
       <div><p class="section-kicker">LOCAL BUSINESS PARTNERS</p><h2 class="section-title">Ads &amp; Local Sponsors</h2></div>
-      <span class="analytics-note">{{ sponsors|length }} sponsor banner{{ "" if sponsors|length == 1 else "s" }}</span>
+      <div class="flex flex-wrap items-center gap-2"><span class="analytics-note">{{ sponsors|length }} sponsor banner{{ "" if sponsors|length == 1 else "s" }}</span>{% if not is_demo_admin and allow_admin_actions %}<a class="button button-primary" href="#add-sponsor">Add New Sponsor</a>{% endif %}</div>
     </div>
     {% if is_demo_admin or not allow_admin_actions %}
     <div class="notice demo-mode-banner mt-4">Sponsor management is read-only. Sign in with an admin account that has management actions enabled to add or change banners.</div>
     {% else %}
-    <form class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}" data-ajax-form>
+    <form id="add-sponsor" class="sponsor-admin-form mt-4" method="post" action="{{ url_for('admin_sponsor_create') }}" data-ajax-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="field-label">Business name
         <input name="business_name" maxlength="120" required placeholder="e.g. Ol Kalou Hardware">
@@ -159,7 +212,7 @@
     {% endif %}
     <div class="table-wrap mt-5">
       <table class="sponsor-admin-table">
-        <thead><tr><th>Business / tagline</th><th>Placement</th><th>Clicks</th><th>Status</th><th>Manage</th></tr></thead>
+        <thead><tr><th>Business / tagline</th><th>Placement</th><th>Clicks</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
         {% for sponsor in sponsors %}
           <tr>
@@ -168,12 +221,24 @@
             <td><strong>{{ sponsor.clicks }}</strong></td>
             <td><span class="status-pill {{ 'status-approved' if sponsor.is_active else 'status-rejected' }}">{{ "Active" if sponsor.is_active else "Paused" }}</span></td>
             <td class="actions-cell">
+              <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ sponsor.business_name }}</strong><p>{{ sponsor.tagline }}</p><p>{{ sponsor.phone or "No phone" }}</p><p>{{ sponsor.whatsapp_url or "No WhatsApp link" }}</p><p>{{ sponsor.website_url or "No website link" }}</p><p>{{ sponsor_placements.get(sponsor.placement, sponsor.placement) }} · {{ sponsor.badge_text }}</p></div></details>
               {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
+              <details class="admin-row-details"><summary class="table-action">Edit</summary><form class="admin-edit-form" method="post" action="{{ url_for('admin_sponsor_edit', ad_id=sponsor.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="field-label">Business name<input name="business_name" value="{{ sponsor.business_name }}" maxlength="120" required></label>
+                <label class="field-label">Tagline<input name="tagline" value="{{ sponsor.tagline }}" maxlength="240" required></label>
+                <label class="field-label">Phone<input name="phone" value="{{ sponsor.phone }}" maxlength="16"></label>
+                <label class="field-label">WhatsApp URL<input name="whatsapp_url" type="url" value="{{ sponsor.whatsapp_url }}" maxlength="512"></label>
+                <label class="field-label">Website URL<input name="website_url" type="url" value="{{ sponsor.website_url }}" maxlength="512"></label>
+                <label class="field-label">Placement<select name="placement">{% for key, label in sponsor_placements.items() %}<option value="{{ key }}" {% if sponsor.placement == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                <label class="field-label">Badge<input name="badge_text" value="{{ sponsor.badge_text }}" maxlength="80"></label>
+                <button class="table-action" type="submit">Save Changes</button>
+              </form></details>
               <form method="post" action="{{ url_for('admin_sponsor_toggle', ad_id=sponsor.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="table-action" type="submit">{{ "Pause" if sponsor.is_active else "Activate" }}</button>
               </form>
-              <form method="post" action="{{ url_for('admin_sponsor_delete', ad_id=sponsor.id) }}" data-confirm="Delete this sponsor banner?">
+              <form method="post" action="{{ url_for('admin_sponsor_delete', ad_id=sponsor.id) }}" data-confirm="Delete this sponsor banner? This cannot be undone.">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="table-action danger" type="submit">Delete</button>
               </form>
@@ -188,16 +253,19 @@
     </div>
   </section>
 
-  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#training-students">Training Students <span>{{ training_stats.total }}</span></a><a href="#customer-reviews">Customer reviews <span>{{ customer_reviews|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#marketing-leads">Marketing leads <span>{{ marketing_leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#training-students">Training Students <span>{{ training_stats.total }}</span></a><a href="#customer-reviews">Customer reviews <span>{{ customer_reviews|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
   <section id="training-students" class="admin-section mt-7 scroll-mt-5">
     <div class="section-title-row">
       <div>
         <p class="section-kicker">DIGITAL MICRO-GIGS &amp; AI DATA TRAINING</p>
         <h2 class="section-title">Digital Training Students</h2>
       </div>
-      {% if not is_demo_admin and allow_admin_actions %}
-      <a class="button button-outline" href="{{ url_for('export_training_students_csv') }}">Export CSV</a>
-      {% endif %}
+      <div class="flex flex-wrap gap-2">
+        {% if not is_demo_admin and allow_admin_actions %}
+        <a class="button button-outline" href="{{ url_for('export_training_students_csv') }}">Export CSV</a>
+        <a class="button button-primary" href="#add-training-student">Add New Student</a>
+        {% endif %}
+      </div>
     </div>
     {% if is_demo_admin or not allow_admin_actions %}
     <p class="field-hint mt-2">Contact details are hidden in read-only access.</p>
@@ -207,9 +275,27 @@
       <article class="stat-card"><span>Laptop-capable</span><strong>{{ training_stats.laptop_capable }}</strong><small>Includes students with both device types</small></article>
       <article class="stat-card"><span>Phone-capable</span><strong>{{ training_stats.phone_capable }}</strong><small>Includes students with both device types</small></article>
     </div>
+    {% if not is_demo_admin and allow_admin_actions %}
+    <form id="add-training-student" class="admin-create-form mt-4" method="post" action="{{ url_for('admin_training_student_create') }}">
+      <h3>Add New Training Student</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="admin-form-grid">
+        <label class="field-label">Full name<input name="full_name" maxlength="120" required></label>
+        <label class="field-label">WhatsApp phone<input name="whatsapp_number" type="tel" placeholder="0712 345 678" required></label>
+        <label class="field-label">Work Gmail<input name="work_gmail" type="email" placeholder="name@gmail.com" required></label>
+        <label class="field-label">Device<select name="primary_device" required>{% for option in training_device_types %}<option value="{{ option }}">{{ option }}</option>{% endfor %}</select></label>
+        <label class="field-label">Internet access<select name="internet_access" required>{% for option in training_internet_options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}</select></label>
+        <label class="field-label">National ID status<select name="national_id_status" required>{% for option in training_national_id_options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}</select></label>
+        <label class="field-label">Experience<select name="experience_level" required>{% for option in training_experience_options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}</select></label>
+        <label class="field-label">Status<select name="status">{% for status in training_student_statuses %}<option>{{ status }}</option>{% endfor %}</select></label>
+        <fieldset class="training-payout-options"><legend>Payout methods</legend>{% for option in training_payout_options %}<label><input type="checkbox" name="payout_methods" value="{{ option }}"> {{ option }}</label>{% endfor %}</fieldset>
+      </div>
+      <button class="button button-primary" type="submit">Add Student</button>
+    </form>
+    {% endif %}
     <div class="table-wrap mt-4">
       <table class="training-student-admin-table">
-        <thead><tr><th>Name</th><th>WhatsApp Phone</th><th>Work Gmail</th><th>Device</th><th>Experience</th><th>Payout Readiness</th><th>Date</th></tr></thead>
+        <thead><tr><th>Name</th><th>WhatsApp Phone</th><th>Work Gmail</th><th>Device</th><th>Experience</th><th>Payout Readiness</th><th>Date</th><th>Actions</th></tr></thead>
         <tbody>
         {% for student in training_students %}
           <tr>
@@ -226,9 +312,28 @@
             <td>{{ student.experience_level }}<small>{{ student.national_id_status }}</small></td>
             <td>{{ student.payout_methods or "Not specified" }}</td>
             <td>{{ student.created_at.strftime("%d %b %Y") }}</td>
+            <td class="actions-cell">
+              <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ student.full_name }}</strong><p>{{ mask_phone(student.whatsapp_phone) if (is_demo_admin or not allow_admin_actions) else student.whatsapp_phone }} · {{ "Hidden in read-only mode" if (is_demo_admin or not allow_admin_actions) else student.work_gmail }}</p><p>{{ student.device_type }} · {{ student.internet_access }}</p><p>{{ student.national_id_status }} · {{ student.experience_level }}</p><p>{{ student.payout_methods or "No payout methods selected" }} · {{ student.status }}</p></div></details>
+              {% if not is_demo_admin and allow_admin_actions %}
+              <details class="admin-row-details"><summary class="table-action">Edit</summary><form class="admin-edit-form" method="post" action="{{ url_for('admin_training_student_edit', student_id=student.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="field-label">Full name<input name="full_name" value="{{ student.full_name }}" maxlength="120" required></label>
+                <label class="field-label">WhatsApp phone<input name="whatsapp_number" value="{{ student.whatsapp_phone }}" required></label>
+                <label class="field-label">Work Gmail<input name="work_gmail" type="email" value="{{ student.work_gmail }}" required></label>
+                <label class="field-label">Device<select name="primary_device">{% for option in training_device_types %}<option value="{{ option }}" {% if student.device_type == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+                <label class="field-label">Internet<select name="internet_access">{% for option in training_internet_options %}<option value="{{ option }}" {% if student.internet_access == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+                <label class="field-label">National ID<select name="national_id_status">{% for option in training_national_id_options %}<option value="{{ option }}" {% if student.national_id_status == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+                <label class="field-label">Experience<select name="experience_level">{% for option in training_experience_options %}<option value="{{ option }}" {% if student.experience_level == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+                <label class="field-label">Status<select name="status">{% for status in training_student_statuses %}<option {% if student.status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></label>
+                <fieldset class="training-payout-options"><legend>Payout methods</legend>{% for option in training_payout_options %}<label><input type="checkbox" name="payout_methods" value="{{ option }}" {% if option in student.payout_methods.split(", ") %}checked{% endif %}> {{ option }}</label>{% endfor %}</fieldset>
+                <button class="table-action" type="submit">Save Changes</button>
+              </form></details>
+              <form method="post" action="{{ url_for('admin_training_student_delete', student_id=student.id) }}" data-confirm="Delete this training student? This cannot be undone."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="table-action danger" type="submit">Delete</button></form>
+              {% endif %}
+            </td>
           </tr>
         {% else %}
-          <tr><td colspan="7" class="empty-cell">No training students have registered yet.</td></tr>
+          <tr><td colspan="8" class="empty-cell">No training students have registered yet.</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -237,11 +342,26 @@
   <section id="customer-reviews" class="admin-section mt-7 scroll-mt-5">
     <div class="section-title-row">
       <div><p class="section-kicker">CUSTOMER FEEDBACK</p><h2 class="section-title">Customer Reviews Approval</h2></div>
-      <span class="analytics-note">Sample reviews are never published.</span>
+      <div class="flex flex-wrap items-center gap-2"><span class="analytics-note">Sample reviews are never published.</span>{% if not is_demo_admin and allow_admin_actions %}<a class="button button-primary" href="#add-customer-review">Add New Review</a>{% endif %}</div>
     </div>
+    {% if not is_demo_admin and allow_admin_actions %}
+    <form id="add-customer-review" class="admin-create-form mt-4" method="post" action="{{ url_for('admin_customer_review_create') }}">
+      <h3>Add New Customer Review</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="admin-form-grid">
+        <label class="field-label">Reviewer name<input name="reviewer_name" maxlength="80" required></label>
+        <label class="field-label">Location / ward<input name="ward" maxlength="120" required></label>
+        <label class="field-label">Trade<input name="trade_name" maxlength="80" required></label>
+        <label class="field-label">Rating<select name="rating">{% for rating in range(5, 0, -1) %}<option value="{{ rating }}">{{ rating }} star{{ "" if rating == 1 else "s" }}</option>{% endfor %}</select></label>
+        <label class="field-label">Review<textarea name="comment" maxlength="2000" required></textarea></label>
+        <label class="field-label">Publish<select name="is_approved"><option value="false">Keep pending</option><option value="true">Approve and publish</option></select></label>
+      </div>
+      <button class="button button-primary" type="submit">Add Review</button>
+    </form>
+    {% endif %}
     <div class="table-wrap mt-4">
       <table class="customer-review-admin-table">
-        <thead><tr><th>Reviewer &amp; rating</th><th>Location &amp; trade</th><th>Review</th><th>Status</th><th>Manage</th></tr></thead>
+        <thead><tr><th>Reviewer &amp; rating</th><th>Location &amp; trade</th><th>Review</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
         {% for review in customer_reviews %}
           <tr>
@@ -250,14 +370,25 @@
             <td class="review-admin-comment">{{ review.comment }}{% if review.is_sample %}<small>Sample copy — not a real customer testimonial.</small>{% endif %}</td>
             <td><span class="status-pill {{ 'status-approved' if review.is_approved else 'status-pending' }}">{{ "Approved" if review.is_approved else ("Sample" if review.is_sample else "Pending") }}</span></td>
             <td class="actions-cell">
+              <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ review.reviewer_name }} · {{ review.rating }}/5</strong><p>{{ review.ward }} · {{ review.trade_name }}</p><p>{{ review.comment }}</p><p>{{ review.created_at.strftime("%d %b %Y, %H:%M") }} · {{ "Approved" if review.is_approved else "Pending" }}{% if review.is_sample %} · Sample review{% endif %}</p></div></details>
               {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
+                <details class="admin-row-details"><summary class="table-action">Edit</summary><form class="admin-edit-form" method="post" action="{{ url_for('admin_customer_review_edit', review_id=review.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <label class="field-label">Reviewer name<input name="reviewer_name" value="{{ review.reviewer_name }}" maxlength="80" required></label>
+                  <label class="field-label">Location / ward<input name="ward" value="{{ review.ward }}" maxlength="120" required></label>
+                  <label class="field-label">Trade<input name="trade_name" value="{{ review.trade_name }}" maxlength="80" required></label>
+                  <label class="field-label">Rating<select name="rating">{% for rating in range(5, 0, -1) %}<option value="{{ rating }}" {% if review.rating == rating %}selected{% endif %}>{{ rating }}</option>{% endfor %}</select></label>
+                  <label class="field-label">Review<textarea name="comment" maxlength="2000" required>{{ review.comment }}</textarea></label>
+                  <label class="field-label">Publication<select name="is_approved"><option value="false" {% if not review.is_approved %}selected{% endif %}>Pending</option><option value="true" {% if review.is_approved %}selected{% endif %}>Approved</option></select></label>
+                  <button class="table-action" type="submit">Save Changes</button>
+                </form></details>
                 {% if not review.is_approved and not review.is_sample %}
                 <form method="post" action="{{ url_for('admin_customer_review_action', review_id=review.id, action='approve') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button class="table-action" type="submit">Approve</button>
                 </form>
                 {% endif %}
-                <form method="post" action="{{ url_for('admin_customer_review_action', review_id=review.id, action='delete') }}" data-confirm="Delete this review?">
+                <form method="post" action="{{ url_for('admin_customer_review_action', review_id=review.id, action='delete') }}" data-confirm="Delete this review? This cannot be undone.">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button class="table-action danger" type="submit">Delete</button>
                 </form>
@@ -272,9 +403,25 @@
     </div>
   </section>
   <section id="leads" class="admin-section scroll-mt-5">
-    <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div></div>
+    <div class="section-title-row"><div><p class="section-kicker">CUSTOMER REQUESTS</p><h2 class="section-title">Lead management</h2></div>{% if not is_demo_admin and allow_admin_actions %}<a class="button button-primary" href="#add-customer-lead">Add New Customer Lead</a>{% endif %}</div>
+    {% if not is_demo_admin and allow_admin_actions %}
+    <form id="add-customer-lead" class="admin-create-form mt-4" method="post" action="{{ url_for('admin_create_lead') }}">
+      <h3>Add New Customer Lead</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="admin-form-grid">
+        <label class="field-label">Trade<select name="category" required><option value="">Choose a trade</option>{% for category in category_catalog %}<option value="{{ category.name }}">{{ category.name }}</option>{% endfor %}</select></label>
+        <label class="field-label">Service<input name="sub_service" maxlength="120" required></label>
+        <label class="field-label">Area<input name="area" maxlength="120" required></label>
+        <label class="field-label">Urgency<select name="urgency" required>{% for urgency in urgencies %}<option>{{ urgency }}</option>{% endfor %}</select></label>
+        <label class="field-label">Customer name<input name="customer_name" maxlength="80" required></label>
+        <label class="field-label">Customer phone<input name="customer_phone" type="tel" placeholder="0712 345 678" required></label>
+        <label class="field-label">Job description<textarea name="description" maxlength="1200" required></textarea></label>
+      </div>
+      <button class="button button-primary" type="submit">Add Customer Lead</button>
+    </form>
+    {% endif %}
     <div class="table-wrap mt-4">
-      <table><thead><tr><th>Job &amp; location</th><th>Customer contact</th><th>Status</th><th>Unlocks</th><th>WhatsApp dispatch</th><th>Manage</th></tr></thead>
+      <table><thead><tr><th>Job &amp; location</th><th>Customer contact</th><th>Status</th><th>Unlocks</th><th>WhatsApp dispatch</th><th>Actions</th></tr></thead>
       <tbody>
       {% for lead in leads %}
         <tr>
@@ -307,13 +454,26 @@
             {% endif %}
           </td>
           <td class="actions-cell">
+            <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ lead.category }} · {{ lead.sub_service }}</strong><p>{{ lead.area }} · {{ lead.urgency }}</p><p>{{ lead.customer_name }} · {{ mask_phone(lead.customer_phone) if (is_demo_admin or not allow_admin_actions) else lead.customer_phone }}</p><p>{{ lead.description }}</p><p>Reference {{ lead.tracking_code or lead.reference }} · {{ lead.status|title }}</p></div></details>
             {% if is_demo_admin or not allow_admin_actions %}<span class="muted">Read-only demo</span>{% else %}
+              <details class="admin-row-details"><summary class="table-action">Edit</summary><form class="admin-edit-form" method="post" action="{{ url_for('admin_edit_lead', lead_id=lead.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="field-label">Trade<select name="category">{% for category in category_catalog %}<option value="{{ category.name }}" {% if lead.category == category.name %}selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></label>
+                <label class="field-label">Service<input name="sub_service" value="{{ lead.sub_service }}" maxlength="120" required></label>
+                <label class="field-label">Area<input name="area" value="{{ lead.area }}" maxlength="120" required></label>
+                <label class="field-label">Urgency<select name="urgency">{% for urgency in urgencies %}<option {% if lead.urgency == urgency %}selected{% endif %}>{{ urgency }}</option>{% endfor %}</select></label>
+                <label class="field-label">Customer name<input name="customer_name" value="{{ lead.customer_name }}" maxlength="80" required></label>
+                <label class="field-label">Customer phone<input name="customer_phone" value="{{ lead.customer_phone }}" required></label>
+                <label class="field-label">Description<textarea name="description" maxlength="1200" required>{{ lead.description }}</textarea></label>
+                <label class="field-label">Status<select name="status">{% for status in ["open", "closed", "completed"] %}<option value="{{ status }}" {% if lead.status == status %}selected{% endif %}>{{ status|title }}</option>{% endfor %}</select></label>
+                <button class="table-action" type="submit">Save Changes</button>
+              </form></details>
               <form method="post" action="{{ url_for('admin_lead_status', lead_id=lead.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <select name="status" aria-label="Lead status">{% for status in ["open", "closed", "completed"] %}<option value="{{ status }}" {% if lead.status == status %}selected{% endif %}>{{ status|title }}</option>{% endfor %}</select>
                 <button class="table-action" type="submit">Save</button>
               </form>
-              <form method="post" action="{{ url_for('admin_delete_lead', lead_id=lead.id) }}" data-confirm="Delete this lead and its payment/unlock records?">
+              <form method="post" action="{{ url_for('admin_delete_lead', lead_id=lead.id) }}" data-confirm="Delete this lead and its payment/unlock records? This cannot be undone.">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="table-action danger" type="submit">Delete</button>
               </form>
             {% endif %}
@@ -325,13 +485,31 @@
   </section>
 
   <section id="fundis" class="admin-section mt-10 scroll-mt-5">
-    <div class="section-title-row"><div><p class="section-kicker">OL KALOU &amp; NYANDARUA ARTISANS</p><h2 class="section-title">Artisan profiles</h2></div></div>
+    <div class="section-title-row"><div><p class="section-kicker">OL KALOU &amp; NYANDARUA ARTISANS</p><h2 class="section-title">Artisan profiles</h2></div>{% if not is_demo_admin and allow_admin_actions %}<a class="button button-primary" href="#add-artisan">Add New Artisan</a>{% endif %}</div>
+    {% if not is_demo_admin and allow_admin_actions %}
+    <form id="add-artisan" class="admin-create-form mt-4" method="post" action="{{ url_for('admin_create_fundi') }}">
+      <h3>Add New Artisan</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="admin-form-grid">
+        <label class="field-label">Full name<input name="fundi_name" maxlength="80" required></label>
+        <label class="field-label">Phone<input name="phone" type="tel" placeholder="0712 345 678" required></label>
+        <label class="field-label">Initial 4-digit PIN<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>
+        <label class="field-label">Bonus credits<input name="credits" type="number" min="0" max="10000" value="0" required></label>
+        <label class="field-label">Training background<select name="training_background" required>{% for background in training_backgrounds %}<option>{{ background }}</option>{% endfor %}</select></label>
+        <label class="field-label">Certification<input name="certification" maxlength="120"></label>
+        <label class="field-label">Institution<input name="institution" maxlength="120"></label>
+        <fieldset class="training-payout-options"><legend>Trades</legend>{% for category in categories %}<label><input type="checkbox" name="trades" value="{{ category }}"> {{ category }}</label>{% endfor %}</fieldset>
+        <fieldset class="training-payout-options"><legend>Service areas</legend>{% for zone in service_zones %}<label><input type="checkbox" name="zones" value="{{ zone }}"> {{ zone }}</label>{% endfor %}</fieldset>
+      </div>
+      <button class="button button-primary" type="submit">Add Artisan</button>
+    </form>
+    {% endif %}
     <div class="table-wrap mt-4">
-      <table><thead><tr><th>Artisan</th><th>Trades &amp; credentials</th><th>Service areas</th><th>Credits</th><th>Verification</th><th>Bonus</th></tr></thead>
+      <table><thead><tr><th>Artisan</th><th>Trades &amp; credentials</th><th>Service areas</th><th>Credits</th><th>Verification</th><th>Bonus</th><th>Actions</th></tr></thead>
       <tbody>
       {% for fundi in fundis %}
         <tr>
-          <td><strong>{{ fundi.fundi_name or "Name not provided" }}</strong><small>{{ fundi.phone }} · Joined {{ fundi.created_at.strftime("%d %b %Y") }}</small></td>
+          <td><strong>{{ fundi.fundi_name or "Name not provided" }}</strong><small>{{ mask_phone(fundi.phone) if (is_demo_admin or not allow_admin_actions) else fundi.phone }} · Joined {{ fundi.created_at.strftime("%d %b %Y") }}</small></td>
           <td>{{ fundi.trades|join(", ") or "Trades not selected" }}<small>{{ fundi.training_background or "Training background not selected" }}{% if fundi.credential_label %} · {{ fundi.credential_label }}{% endif %}</small></td>
           <td>{{ fundi.zones|join(", ") or "Zones not selected" }}</td>
           <td>{{ fundi.credits }}</td>
@@ -353,8 +531,29 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="number" name="credits" min="1" max="100" value="1" aria-label="Number of bonus credits">
             <button class="table-action" type="submit">Add</button>
           </form>{% endif %}</td>
+          <td class="actions-cell">
+            <details class="admin-row-details"><summary class="table-action">View</summary><div class="admin-details-panel"><strong>{{ fundi.fundi_name or "Name not provided" }}</strong><p>{{ mask_phone(fundi.phone) if (is_demo_admin or not allow_admin_actions) else fundi.phone }} · {{ "Verified" if fundi.verified else "Pending verification" }}</p><p>{{ fundi.trades|join(", ") or "Trades not selected" }}</p><p>{{ fundi.training_background }} · {{ fundi.credential_label }}</p><p>{{ fundi.zones|join(", ") }} · {{ fundi.credits }} credits</p></div></details>
+            {% if not is_demo_admin and allow_admin_actions %}
+            <details class="admin-row-details"><summary class="table-action">Edit</summary><form class="admin-edit-form" method="post" action="{{ url_for('admin_edit_fundi', fundi_id=fundi.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label class="field-label">Full name<input name="fundi_name" value="{{ fundi.fundi_name }}" maxlength="80" required></label>
+              <label class="field-label">Phone<input name="phone" value="{{ fundi.phone }}" required></label>
+              <label class="field-label">Reset PIN (optional)<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Leave blank to keep current"></label>
+              <label class="field-label">Credits<input name="credits" type="number" min="0" max="10000" value="{{ fundi.credits }}" required></label>
+              <label class="field-label">Training background<select name="training_background">{% for background in training_backgrounds %}<option {% if fundi.training_background == background %}selected{% endif %}>{{ background }}</option>{% endfor %}</select></label>
+              <label class="field-label">Certification<input name="certification" value="{{ fundi.certification }}" maxlength="120"></label>
+              <label class="field-label">Institution<input name="institution" value="{{ fundi.institution }}" maxlength="120"></label>
+              <fieldset class="training-payout-options"><legend>Trades</legend>{% for category in categories %}<label><input type="checkbox" name="trades" value="{{ category }}" {% if category in fundi.trades %}checked{% endif %}> {{ category }}</label>{% endfor %}</fieldset>
+              <fieldset class="training-payout-options"><legend>Service areas</legend>{% for zone in service_zones %}<label><input type="checkbox" name="zones" value="{{ zone }}" {% if zone in fundi.zones %}checked{% endif %}> {{ zone }}</label>{% endfor %}</fieldset>
+              <button class="table-action" type="submit">Save Changes</button>
+            </form></details>
+            <form method="post" action="{{ url_for('admin_delete_fundi', fundi_id=fundi.id) }}" data-confirm="Delete this artisan profile and associated unlock/payment records? Accounts with Paybill history are retained.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="table-action danger" type="submit">Delete</button>
+            </form>
+            {% endif %}
+          </td>
         </tr>
-      {% else %}<tr><td colspan="6" class="empty-cell">No artisans registered yet.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="7" class="empty-cell">No artisans registered yet.</td></tr>{% endfor %}
       </tbody></table>
     </div>
   </section>

@@ -1209,7 +1209,26 @@ def inject_template_values():
     return {
         "dev_mode": app.config["DEV_MODE"],
         "demo_mode": app.config["DEMO_MODE"],
+        "categories": CATEGORIES,
+        "category_catalog": CATEGORY_CATALOG,
+        "service_zones": SERVICE_ZONES,
+        "areas": AREAS,
+        "urgencies": URGENCIES,
+        "marketing_interests": MARKETING_INTERESTS,
+        "marketing_sources": MARKETING_SOURCE_LABELS,
         "training_backgrounds": TRAINING_BACKGROUNDS,
+        "training_device_types": TRAINING_DEVICE_TYPES,
+        "training_internet_options": TRAINING_INTERNET_OPTIONS,
+        "training_national_id_options": TRAINING_NATIONAL_ID_OPTIONS,
+        "training_experience_options": TRAINING_EXPERIENCE_OPTIONS,
+        "training_payout_options": TRAINING_PAYOUT_OPTIONS,
+        "training_student_statuses": (
+            "Registered",
+            "Contacted",
+            "Enrolled",
+            "Completed",
+            "Withdrawn",
+        ),
         "allow_admin_actions": app.config["ALLOW_ADMIN_ACTIONS"],
         "intasend_test_mode": app.config["INTASEND_TEST_MODE"],
         "mask_phone": mask_phone,
@@ -1598,53 +1617,10 @@ def training():
 @app.post("/training/register")
 @limiter.limit("5 per minute")
 def training_register():
-    full_name = request.form.get("full_name", "").strip()
-    phone = format_kenyan_whatsapp_phone(
-        request.form.get("whatsapp_number", "").strip()
-    )
-    work_gmail = request.form.get("work_gmail", "").strip()
-    device_type = request.form.get("primary_device", "").strip()
-    internet_access = request.form.get("internet_access", "").strip()
-    national_id_status = request.form.get("national_id_status", "").strip()
-    experience_level = request.form.get("experience_level", "").strip()
-    payout_methods = request.form.getlist("payout_methods")
-
-    if not full_name or len(full_name) > 120:
-        return jsonify(ok=False, error="Enter your name (up to 120 characters)."), 400
-    if not phone:
-        return jsonify(
-            ok=False,
-            error="Enter a valid Kenyan WhatsApp number, such as 0712 345 678.",
-        ), 400
-    if (
-        len(work_gmail) > 254
-        or not re.fullmatch(r"[^@\s]+@gmail\.com", work_gmail, re.IGNORECASE)
-    ):
-        return jsonify(
-            ok=False,
-            error="Enter a valid Gmail address for your dedicated work account.",
-        ), 400
-    if device_type not in TRAINING_DEVICE_TYPES:
-        return jsonify(ok=False, error="Choose a valid primary device."), 400
-    if internet_access not in TRAINING_INTERNET_OPTIONS:
-        return jsonify(ok=False, error="Choose a valid internet access option."), 400
-    if national_id_status not in TRAINING_NATIONAL_ID_OPTIONS:
-        return jsonify(ok=False, error="Choose a valid National ID status."), 400
-    if experience_level not in TRAINING_EXPERIENCE_OPTIONS:
-        return jsonify(ok=False, error="Choose a valid experience level."), 400
-    if any(method not in TRAINING_PAYOUT_OPTIONS for method in payout_methods):
-        return jsonify(ok=False, error="Choose only valid payout methods."), 400
-
-    student = TrainingStudent(
-        full_name=full_name,
-        whatsapp_phone=phone,
-        work_gmail=work_gmail,
-        device_type=device_type,
-        internet_access=internet_access,
-        national_id_status=national_id_status,
-        experience_level=experience_level,
-        payout_methods=", ".join(dict.fromkeys(payout_methods)),
-    )
+    values, error = training_student_form_values()
+    if error:
+        return jsonify(ok=False, error=error), 400
+    student = TrainingStudent(**values)
     try:
         db.session.add(student)
         db.session.commit()
@@ -1682,6 +1658,97 @@ def training_register():
         confirmation_url=confirmation_url,
         confirmation_label=confirmation_label,
     ), 201
+
+
+def training_student_form_values():
+    full_name = request.form.get("full_name", "").strip()
+    phone = format_kenyan_whatsapp_phone(
+        request.form.get("whatsapp_number", request.form.get("phone", "")).strip()
+    )
+    work_gmail = request.form.get("work_gmail", "").strip()
+    device_type = request.form.get("primary_device", request.form.get("device_type", "")).strip()
+    internet_access = request.form.get("internet_access", "").strip()
+    national_id_status = request.form.get("national_id_status", "").strip()
+    experience_level = request.form.get("experience_level", "").strip()
+    payout_methods = request.form.getlist("payout_methods")
+    if not payout_methods and request.form.get("payout_methods"):
+        payout_methods = [request.form.get("payout_methods", "")]
+
+    if not full_name or len(full_name) > 120:
+        return None, "Enter your name (up to 120 characters)."
+    if not phone:
+        return None, "Enter a valid Kenyan WhatsApp number, such as 0712 345 678."
+    if (
+        len(work_gmail) > 254
+        or not re.fullmatch(r"[^@\s]+@gmail\.com", work_gmail, re.IGNORECASE)
+    ):
+        return None, "Enter a valid Gmail address for your dedicated work account."
+    if device_type not in TRAINING_DEVICE_TYPES:
+        return None, "Choose a valid primary device."
+    if internet_access not in TRAINING_INTERNET_OPTIONS:
+        return None, "Choose a valid internet access option."
+    if national_id_status not in TRAINING_NATIONAL_ID_OPTIONS:
+        return None, "Choose a valid National ID status."
+    if experience_level not in TRAINING_EXPERIENCE_OPTIONS:
+        return None, "Choose a valid experience level."
+    if any(method not in TRAINING_PAYOUT_OPTIONS for method in payout_methods):
+        return None, "Choose only valid payout methods."
+    status = request.form.get("status", "Registered").strip()
+    if status not in {"Registered", "Contacted", "Enrolled", "Completed", "Withdrawn"}:
+        return None, "Choose a valid student status."
+    return {
+        "full_name": full_name,
+        "whatsapp_phone": phone,
+        "work_gmail": work_gmail,
+        "device_type": device_type,
+        "internet_access": internet_access,
+        "national_id_status": national_id_status,
+        "experience_level": experience_level,
+        "payout_methods": ", ".join(dict.fromkeys(payout_methods)),
+        "status": status,
+    }, None
+
+
+@app.post("/admin/training/students")
+@admin_login_required
+def admin_training_student_create():
+    values, error = training_student_form_values()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin") + "#training-students")
+    db.session.add(TrainingStudent(**values))
+    db.session.commit()
+    flash("Training student added.", "success")
+    return redirect(url_for("admin") + "#training-students")
+
+
+@app.post("/admin/training/students/<int:student_id>/edit")
+@admin_login_required
+def admin_training_student_edit(student_id):
+    student = db.session.get(TrainingStudent, student_id)
+    if student is None:
+        abort(404)
+    values, error = training_student_form_values()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin") + "#training-students")
+    for field, value in values.items():
+        setattr(student, field, value)
+    db.session.commit()
+    flash("Training student updated.", "success")
+    return redirect(url_for("admin") + "#training-students")
+
+
+@app.post("/admin/training/students/<int:student_id>/delete")
+@admin_login_required
+def admin_training_student_delete(student_id):
+    student = db.session.get(TrainingStudent, student_id)
+    if student is None:
+        abort(404)
+    db.session.delete(student)
+    db.session.commit()
+    flash("Training student deleted.", "success")
+    return redirect(url_for("admin") + "#training-students")
 
 
 @app.get("/robots.txt")
@@ -3193,6 +3260,9 @@ def admin():
         .all()
     )
     fundis = Fundi.query.order_by(Fundi.created_at.desc()).all()
+    marketing_leads = MarketingLead.query.order_by(
+        MarketingLead.created_at.desc()
+    ).all()
     training_students = TrainingStudent.query.order_by(
         TrainingStudent.created_at.desc()
     ).all()
@@ -3340,6 +3410,7 @@ def admin():
         is_demo_admin=session.get("is_demo_admin", False),
         leads=leads,
         fundis=fundis,
+        marketing_leads=marketing_leads,
         training_students=training_students,
         training_stats=training_stats,
         pending_paybill_payments=pending_paybill_payments,
@@ -3375,6 +3446,83 @@ def admin_customer_review_action(review_id, action):
         abort(404)
     db.session.commit()
     flash(message, "success")
+    return redirect(url_for("admin") + "#customer-reviews")
+
+
+@app.post("/admin/reviews")
+@admin_login_required
+def admin_customer_review_create():
+    reviewer_name = request.form.get("reviewer_name", "").strip()
+    ward = request.form.get("ward", "").strip()
+    trade_name = request.form.get("trade_name", "").strip()
+    comment = request.form.get("comment", "").strip()
+    try:
+        rating = int(request.form.get("rating", ""))
+    except ValueError:
+        rating = 0
+    if (
+        not reviewer_name
+        or len(reviewer_name) > 80
+        or not ward
+        or len(ward) > 120
+        or not trade_name
+        or len(trade_name) > 80
+        or not comment
+        or len(comment) > 2000
+        or rating not in range(1, 6)
+    ):
+        flash("Check the reviewer, location, trade, rating, and review text.", "error")
+        return redirect(url_for("admin") + "#customer-reviews")
+    db.session.add(
+        CustomerReview(
+            reviewer_name=reviewer_name,
+            ward=ward,
+            trade_name=trade_name,
+            rating=rating,
+            comment=comment,
+            is_approved=request.form.get("is_approved") == "true",
+        )
+    )
+    db.session.commit()
+    flash("Customer review added.", "success")
+    return redirect(url_for("admin") + "#customer-reviews")
+
+
+@app.post("/admin/reviews/<int:review_id>/edit")
+@admin_login_required
+def admin_customer_review_edit(review_id):
+    review = db.session.get(CustomerReview, review_id)
+    if review is None:
+        abort(404)
+    reviewer_name = request.form.get("reviewer_name", "").strip()
+    ward = request.form.get("ward", "").strip()
+    trade_name = request.form.get("trade_name", "").strip()
+    comment = request.form.get("comment", "").strip()
+    try:
+        rating = int(request.form.get("rating", ""))
+    except ValueError:
+        rating = 0
+    if (
+        not reviewer_name
+        or len(reviewer_name) > 80
+        or not ward
+        or len(ward) > 120
+        or not trade_name
+        or len(trade_name) > 80
+        or not comment
+        or len(comment) > 2000
+        or rating not in range(1, 6)
+    ):
+        flash("Check the reviewer, location, trade, rating, and review text.", "error")
+        return redirect(url_for("admin") + "#customer-reviews")
+    review.reviewer_name = reviewer_name
+    review.ward = ward
+    review.trade_name = trade_name
+    review.comment = comment
+    review.rating = rating
+    review.is_approved = request.form.get("is_approved") == "true"
+    db.session.commit()
+    flash("Customer review updated.", "success")
     return redirect(url_for("admin") + "#customer-reviews")
 
 
@@ -3438,6 +3586,57 @@ def admin_sponsor_create():
     if wants_json_response():
         return jsonify(ok=True, message=success_message)
     flash(success_message, "success")
+    return redirect(url_for("admin") + "#sponsors")
+
+
+@app.post("/admin/sponsors/<int:ad_id>/edit")
+@admin_login_required
+def admin_sponsor_edit(ad_id):
+    ad = db.session.get(SponsorAd, ad_id)
+    if ad is None:
+        abort(404)
+    business_name = request.form.get("business_name", "").strip()
+    tagline = request.form.get("tagline", "").strip()
+    phone = request.form.get("phone", "").strip()
+    whatsapp_url = request.form.get("whatsapp_url", "").strip()
+    website_url = request.form.get("website_url", "").strip()
+    badge_text = request.form.get("badge_text", "").strip()
+    placement = request.form.get("placement", "").strip()
+    if (
+        not business_name
+        or len(business_name) > 120
+        or not tagline
+        or len(tagline) > 240
+        or len(phone) > 16
+        or (phone and not valid_kenyan_phone(phone))
+        or len(whatsapp_url) > 512
+        or len(website_url) > 512
+        or len(badge_text) > 80
+        or placement not in SPONSOR_PLACEMENTS
+    ):
+        flash("Check the sponsor name, tagline, phone, and placement.", "error")
+        return redirect(url_for("admin") + "#sponsors")
+    if phone and not whatsapp_url:
+        whatsapp_url = build_whatsapp_url(
+            phone, f"Hello, I found {business_name} on KaziPro."
+        )
+    if (
+        not whatsapp_url
+        and not website_url
+        or (whatsapp_url and not valid_ad_destination(whatsapp_url))
+        or (website_url and not valid_ad_destination(website_url))
+    ):
+        flash("Add a valid HTTPS WhatsApp or website link for this sponsor.", "error")
+        return redirect(url_for("admin") + "#sponsors")
+    ad.business_name = business_name
+    ad.tagline = tagline
+    ad.phone = phone
+    ad.whatsapp_url = whatsapp_url
+    ad.website_url = website_url
+    ad.badge_text = badge_text or "Sponsored · KaziPro Partner"
+    ad.placement = placement
+    db.session.commit()
+    flash(f"Sponsor banner for {business_name} updated.", "success")
     return redirect(url_for("admin") + "#sponsors")
 
 
@@ -3662,6 +3861,78 @@ def admin_paybill_payment(payment_id, action):
     return redirect(url_for("admin") + "#paybill-verification")
 
 
+def admin_lead_form_values():
+    category = request.form.get("category", "").strip()
+    sub_service = request.form.get("sub_service", "").strip()
+    area = request.form.get("area", "").strip()
+    urgency = request.form.get("urgency", "").strip()
+    description = request.form.get("description", "").strip()
+    customer_name = request.form.get("customer_name", "").strip()
+    phone = normalize_tracking_phone(request.form.get("customer_phone", ""))
+    status = request.form.get("status", "open").strip()
+    valid = (
+        category in CATEGORY_BY_NAME
+        and sub_service in CATEGORY_BY_NAME.get(category, {}).get("sub_services", [])
+        and valid_service_location(area)
+        and urgency in URGENCIES
+        and bool(description)
+        and len(description) <= 1200
+        and bool(customer_name)
+        and len(customer_name) <= 80
+        and valid_kenyan_phone(phone)
+        and status in {"open", "closed", "completed"}
+    )
+    if not valid:
+        return None
+    return {
+        "category": category,
+        "sub_service": sub_service,
+        "area": area,
+        "urgency": urgency,
+        "description": description,
+        "customer_name": customer_name,
+        "customer_phone": phone,
+        "status": status,
+    }
+
+
+@app.post("/admin/leads")
+@admin_login_required
+def admin_create_lead():
+    values = admin_lead_form_values()
+    if values is None:
+        flash("Check the job category, service, location, customer details, and phone.", "error")
+        return redirect(url_for("admin") + "#leads")
+    lead, _message = create_customer_lead(
+        values["category"],
+        values["sub_service"],
+        values["area"],
+        values["urgency"],
+        values["description"],
+        values["customer_name"],
+        values["customer_phone"],
+    )
+    flash(f"Lead {lead.tracking_code} added.", "success")
+    return redirect(url_for("admin") + "#leads")
+
+
+@app.post("/admin/leads/<int:lead_id>/edit")
+@admin_login_required
+def admin_edit_lead(lead_id):
+    lead = db.session.get(Lead, lead_id)
+    if lead is None:
+        abort(404)
+    values = admin_lead_form_values()
+    if values is None:
+        flash("Check the job category, service, location, customer details, and phone.", "error")
+        return redirect(url_for("admin") + "#leads")
+    for field, value in values.items():
+        setattr(lead, field, value)
+    db.session.commit()
+    flash(f"Lead {lead.tracking_code or lead.reference} updated.", "success")
+    return redirect(url_for("admin") + "#leads")
+
+
 @app.post("/admin/leads/<int:lead_id>/status")
 @admin_login_required
 def admin_lead_status(lead_id):
@@ -3687,6 +3958,69 @@ def admin_delete_lead(lead_id):
     db.session.commit()
     flash("Lead deleted.", "success")
     return redirect(url_for("admin") + "#leads")
+
+
+def admin_marketing_lead_values():
+    name = request.form.get("name", "").strip()
+    phone = normalize_tracking_phone(request.form.get("phone", ""))
+    interest = request.form.get("interest", "").strip()
+    ward = request.form.get("ward", "").strip()
+    source = request.form.get("utm_source", "direct").strip()
+    if not name or len(name) > 80 or not valid_kenyan_phone(phone):
+        return None, "Enter a name and a valid Kenyan mobile number."
+    if interest not in MARKETING_INTERESTS or not valid_service_location(ward):
+        return None, "Choose an interest and enter a valid county, town, or ward."
+    if source not in MARKETING_SOURCE_LABELS:
+        return None, "Choose a valid callback source."
+    return {
+        "name": name,
+        "phone": phone,
+        "interest": interest,
+        "ward": ward,
+        "utm_source": source,
+    }, None
+
+
+@app.post("/admin/marketing-leads")
+@admin_login_required
+def admin_create_marketing_lead():
+    values, error = admin_marketing_lead_values()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin") + "#marketing-leads")
+    db.session.add(MarketingLead(**values))
+    db.session.commit()
+    flash("Marketing callback lead added.", "success")
+    return redirect(url_for("admin") + "#marketing-leads")
+
+
+@app.post("/admin/marketing-leads/<int:lead_id>/edit")
+@admin_login_required
+def admin_edit_marketing_lead(lead_id):
+    lead = db.session.get(MarketingLead, lead_id)
+    if lead is None:
+        abort(404)
+    values, error = admin_marketing_lead_values()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin") + "#marketing-leads")
+    for field, value in values.items():
+        setattr(lead, field, value)
+    db.session.commit()
+    flash("Marketing callback lead updated.", "success")
+    return redirect(url_for("admin") + "#marketing-leads")
+
+
+@app.post("/admin/marketing-leads/<int:lead_id>/delete")
+@admin_login_required
+def admin_delete_marketing_lead(lead_id):
+    lead = db.session.get(MarketingLead, lead_id)
+    if lead is None:
+        abort(404)
+    db.session.delete(lead)
+    db.session.commit()
+    flash("Marketing callback lead deleted.", "success")
+    return redirect(url_for("admin") + "#marketing-leads")
 
 
 @app.post("/admin/fundis/<int:fundi_id>/verify")
@@ -3746,6 +4080,125 @@ def admin_verify_fundi(fundi_id):
         )
     else:
         flash(message, "success")
+    return redirect(url_for("admin") + "#fundis")
+
+
+def admin_fundi_form_values(fundi=None):
+    name = request.form.get("fundi_name", "").strip()
+    phone = normalize_tracking_phone(request.form.get("phone", ""))
+    trades = request.form.getlist("trades")
+    training_background = request.form.get("training_background", "").strip()
+    certification = request.form.get("certification", "").strip()
+    institution = request.form.get("institution", "").strip()
+    zones = request.form.getlist("zones")
+    pin = request.form.get("pin", "").strip()
+    try:
+        credits = int(request.form.get("credits", "0"))
+    except ValueError:
+        return None, "Credits must be a whole number."
+    if not valid_kenyan_phone(phone):
+        return None, "Enter a valid Kenyan mobile number."
+    existing_phone = Fundi.query.filter_by(phone=phone).first()
+    if existing_phone and (fundi is None or existing_phone.id != fundi.id):
+        return None, "That phone number is already registered to an artisan."
+    if not validate_fundi_profile(
+        name, trades, training_background, certification, institution, zones
+    ):
+        return None, "Check the artisan name, trades, training background, credentials, and areas."
+    if not 0 <= credits <= 10000:
+        return None, "Credits must be between 0 and 10,000."
+    if (fundi is None and not re.fullmatch(r"\d{4}", pin)) or (
+        pin and not re.fullmatch(r"\d{4}", pin)
+    ):
+        return None, "Set a four-digit PIN."
+    return {
+        "fundi_name": name,
+        "phone": phone,
+        "trades": trades,
+        "training_background": training_background,
+        "certification": certification,
+        "institution": institution,
+        "zones": zones,
+        "pin": pin,
+        "credits": credits,
+    }, None
+
+
+@app.post("/admin/fundis")
+@admin_login_required
+def admin_create_fundi():
+    values, error = admin_fundi_form_values()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin") + "#fundis")
+    fundi = Fundi(
+        phone=values["phone"],
+        fundi_name=values["fundi_name"],
+        training_background=values["training_background"],
+        certification=values["certification"],
+        institution=values["institution"],
+        pin_hash=generate_password_hash(values["pin"]),
+        credits=values["credits"],
+    )
+    fundi.trades = values["trades"]
+    fundi.zones = values["zones"]
+    db.session.add(fundi)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("That phone number is already registered to an artisan.", "error")
+        return redirect(url_for("admin") + "#fundis")
+    flash(f"Artisan profile for {fundi.fundi_name} added.", "success")
+    return redirect(url_for("admin") + "#fundis")
+
+
+@app.post("/admin/fundis/<int:fundi_id>/edit")
+@admin_login_required
+def admin_edit_fundi(fundi_id):
+    fundi = db.session.get(Fundi, fundi_id)
+    if fundi is None:
+        abort(404)
+    values, error = admin_fundi_form_values(fundi)
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin") + "#fundis")
+    fundi.fundi_name = values["fundi_name"]
+    fundi.phone = values["phone"]
+    fundi.trades = values["trades"]
+    fundi.training_background = values["training_background"]
+    fundi.certification = values["certification"]
+    fundi.institution = values["institution"]
+    fundi.zones = values["zones"]
+    fundi.credits = values["credits"]
+    if values["pin"]:
+        fundi.pin_hash = generate_password_hash(values["pin"])
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("That phone number is already registered to another artisan.", "error")
+        return redirect(url_for("admin") + "#fundis")
+    flash(f"Artisan profile for {fundi.fundi_name} updated.", "success")
+    return redirect(url_for("admin") + "#fundis")
+
+
+@app.post("/admin/fundis/<int:fundi_id>/delete")
+@admin_login_required
+def admin_delete_fundi(fundi_id):
+    fundi = db.session.get(Fundi, fundi_id)
+    if fundi is None:
+        abort(404)
+    if ManualPayment.query.filter_by(fundi_id=fundi.id).first():
+        flash(
+            "This artisan has Paybill history; retain the account to preserve the payment audit trail.",
+            "error",
+        )
+        return redirect(url_for("admin") + "#fundis")
+    name = fundi.fundi_name or fundi.phone
+    db.session.delete(fundi)
+    db.session.commit()
+    flash(f"Artisan profile for {name} deleted.", "success")
     return redirect(url_for("admin") + "#fundis")
 
 
