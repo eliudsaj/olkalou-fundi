@@ -6,6 +6,7 @@
 {% block og_title %}{{ training_title }}{% endblock %}
 {% block og_description %}{{ training_description }}{% endblock %}
 {% block content %}
+{% set quick_details_default = not training_google_form_embed_url %}
 <section class="training-hero">
   <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
     <div class="training-hero-copy">
@@ -33,11 +34,11 @@
 
   <div class="training-registration-card">
     <div class="training-tabs" role="tablist" aria-label="Registration options">
-      <button class="training-tab is-active" id="online-form-tab" type="button" role="tab" aria-selected="true" aria-controls="online-form-panel" data-training-tab="online">Online Form</button>
-      <button class="training-tab" id="quick-details-tab" type="button" role="tab" aria-selected="false" aria-controls="quick-details-panel" data-training-tab="quick">Quick Details</button>
+      <button class="training-tab {{ 'is-active' if not quick_details_default else '' }}" id="online-form-tab" type="button" role="tab" aria-selected="{{ 'false' if quick_details_default else 'true' }}" aria-controls="online-form-panel" data-training-tab="online">Online Form</button>
+      <button class="training-tab {{ 'is-active' if quick_details_default else '' }}" id="quick-details-tab" type="button" role="tab" aria-selected="{{ 'true' if quick_details_default else 'false' }}" aria-controls="quick-details-panel" data-training-tab="quick">Quick Details</button>
     </div>
 
-    <section class="training-tab-panel" id="online-form-panel" role="tabpanel" aria-labelledby="online-form-tab" data-training-panel="online">
+    <section class="training-tab-panel" id="online-form-panel" role="tabpanel" aria-labelledby="online-form-tab" data-training-panel="online" {% if quick_details_default %}hidden{% endif %}>
       <div class="training-panel-heading">
         <div>
           <h3>Day 1 student registration form</h3>
@@ -65,16 +66,16 @@
       {% endif %}
     </section>
 
-    <section class="training-tab-panel" id="quick-details-panel" role="tabpanel" aria-labelledby="quick-details-tab" data-training-panel="quick" hidden>
+    <section class="training-tab-panel" id="quick-details-panel" role="tabpanel" aria-labelledby="quick-details-tab" data-training-panel="quick" {% if not quick_details_default %}hidden{% endif %}>
       <div class="training-panel-heading">
         <div>
-          <h3>Quick registration via WhatsApp</h3>
-          <p>Fill in the details below, then review and send the prepared message to the KaziPro training team.</p>
+          <h3>Quick student registration</h3>
+          <p>Submit your details securely to save your place, then continue with the cohort on WhatsApp.</p>
         </div>
-        <span class="training-secure-label">WhatsApp follow-up</span>
+        <span class="training-secure-label">Student intake</span>
       </div>
-      <form class="training-form" action="https://wa.me/254729576473" method="get" target="_blank" rel="noopener noreferrer" data-training-form>
-        <input type="hidden" name="text" value="Hello KaziPro training team. I would like to register for the Online Micro-Gigs &amp; AI Data Training cohort.">
+      <form class="training-form" action="{{ url_for('training_register') }}" method="post" data-training-form data-ajax-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="field-label">Full Name
           <input name="full_name" type="text" autocomplete="name" maxlength="120" placeholder="Your full name" required>
         </label>
@@ -87,46 +88,40 @@
         <label class="field-label">Primary Device
           <select name="primary_device" required>
             <option value="">Choose your main device</option>
-            <option>Laptop</option>
-            <option>Android Phone</option>
-            <option>iPhone</option>
-            <option>Both</option>
+            {% for option in training_device_types %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
           </select>
         </label>
         <label class="field-label">Internet Access
           <select name="internet_access" required>
             <option value="">Choose your internet access</option>
-            <option>Wi-Fi</option>
-            <option>Mobile Data</option>
-            <option>Cyber</option>
+            {% for option in training_internet_options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
           </select>
         </label>
         <label class="field-label">National ID Status
           <select name="national_id_status" required>
             <option value="">Choose your current status</option>
-            <option>Yes</option>
-            <option>Waiting Slip</option>
-            <option>Under 18</option>
+            {% for option in training_national_id_options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
           </select>
         </label>
         <label class="field-label">Experience Level
           <select name="experience_level" required>
             <option value="">Choose your experience level</option>
-            <option>Complete beginner</option>
-            <option>Some online task experience</option>
-            <option>Experienced with online gigs</option>
+            {% for option in training_experience_options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
           </select>
         </label>
         <fieldset class="training-payout-options">
           <legend>Current Payout Methods <span>(select all that apply)</span></legend>
-          <label><input type="checkbox" name="payout_methods" value="M-Pesa"> M-Pesa</label>
-          <label><input type="checkbox" name="payout_methods" value="PayPal"> PayPal</label>
-          <label><input type="checkbox" name="payout_methods" value="Payoneer"> Payoneer</label>
+          {% for option in training_payout_options %}<label><input type="checkbox" name="payout_methods" value="{{ option }}"> {{ option }}</label>{% endfor %}
         </fieldset>
-        <p class="training-form-note">Never send your passwords, PIN, or full bank/card details in a registration message.</p>
-        <button class="button button-primary training-submit" type="submit">Continue registration on WhatsApp <span aria-hidden="true">→</span></button>
+        <p class="training-form-note">Your registration is saved securely. Never share passwords, PINs, or full bank/card details.</p>
+        <button class="button button-primary training-submit" type="submit">Register for Training <span aria-hidden="true">→</span></button>
         <p class="training-form-status" data-training-form-status aria-live="polite"></p>
       </form>
+      <section id="training-registration-confirmed" class="notice notice-success mt-4" aria-labelledby="training-confirmed-title" hidden>
+        <h3 id="training-confirmed-title">Registration Confirmed</h3>
+        <p data-training-confirmation-message>Your student details have been saved.</p>
+        <a class="button button-whatsapp mt-3" data-training-confirmation-link href="#" target="_blank" rel="noopener noreferrer">Continue on WhatsApp</a>
+      </section>
     </section>
   </div>
 </section>

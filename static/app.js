@@ -1051,8 +1051,27 @@
         showSmartAlertToast({
           ok: true,
           message: result.message || "Your form was submitted successfully.",
-          whatsappUrl: result.whatsapp_url || "",
+          whatsappUrl: form.matches("[data-training-form]") ? "" : result.whatsapp_url || "",
         });
+        if (form.matches("[data-training-form]")) {
+          const confirmation = document.getElementById("training-registration-confirmed");
+          const confirmationMessage = confirmation?.querySelector(
+            "[data-training-confirmation-message]"
+          );
+          const confirmationLink = confirmation?.querySelector(
+            "[data-training-confirmation-link]"
+          );
+          if (confirmation && confirmationMessage && confirmationLink) {
+            form.hidden = true;
+            confirmationMessage.textContent =
+              result.message || "Registration Confirmed. Your training details have been saved.";
+            confirmationLink.href = result.confirmation_url || "";
+            confirmationLink.textContent =
+              result.confirmation_label || "Continue on WhatsApp";
+            confirmation.hidden = false;
+            confirmation.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }
         if (form.matches("[data-get-help-form]")) {
           const confirmation = document.getElementById("get-help-success");
           const trackingCode = document.getElementById("get-help-success-code");
@@ -1208,31 +1227,6 @@
       document.querySelectorAll("[data-training-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.trainingPanel !== selectedTab;
       });
-    });
-  });
-
-  document.querySelectorAll("[data-training-form]").forEach((form) => {
-    form.addEventListener("submit", () => {
-      const values = new FormData(form);
-      const payoutMethods = values.getAll("payout_methods");
-      const registrationMessage = [
-        "Hello KaziPro training team. I would like to register for the Online Micro-Gigs & AI Data Training cohort.",
-        `Full Name: ${values.get("full_name")}`,
-        `WhatsApp Number: ${values.get("whatsapp_number")}`,
-        `Dedicated Work Gmail: ${values.get("work_gmail")}`,
-        `Primary Device: ${values.get("primary_device")}`,
-        `Internet Access: ${values.get("internet_access")}`,
-        `National ID Status: ${values.get("national_id_status")}`,
-        `Experience Level: ${values.get("experience_level")}`,
-        `Current Payout Methods: ${payoutMethods.length ? payoutMethods.join(", ") : "None yet"}`,
-      ].join("\n");
-      const messageInput = form.querySelector('input[name="text"]');
-      if (messageInput) messageInput.value = registrationMessage;
-      const status = form.querySelector("[data-training-form-status]");
-      if (status) {
-        status.textContent =
-          "WhatsApp is opening with your details. Review your message and press Send to complete registration.";
-      }
     });
   });
 

@@ -38,6 +38,7 @@ from app import (
     PROMO_VOICEOVER_SCRIPTS,
     SponsorAd,
     TRADE_BY_SLUG,
+    TrainingStudent,
     Unlock,
     VisitLog,
     app,
@@ -87,6 +88,17 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"online registration form is not configured yet", page)
         self.assertIn(b"Switch to the <strong>Quick Details</strong> tab", page)
         self.assertNotIn(b'title="KaziPro Day 1 Student Registration Google Form"', page)
+        self.assertIn(
+            b'id="quick-details-tab" type="button" role="tab" aria-selected="true"',
+            page,
+        )
+        self.assertIn(
+            b'id="online-form-panel" role="tabpanel" aria-labelledby="online-form-tab" data-training-panel="online" hidden',
+            page,
+        )
+        self.assertIn(b'action="/training/register" method="post"', page)
+        self.assertIn(b'data-ajax-form', page)
+        self.assertIn(b'id="training-registration-confirmed"', page)
         for field in (
             b'name="full_name"',
             b'name="whatsapp_number"',
@@ -145,12 +157,129 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertIn(b"Complete Cohort Commitment Fee", page)
         response.close()
 
+    def test_training_registration_saves_student_and_returns_whatsapp_confirmation(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/training")
+        payload = {
+            "csrf_token": token,
+            "full_name": "Amina Wanjiku",
+            "whatsapp_number": "0712 345 678",
+            "work_gmail": "amina.work@gmail.com",
+            "primary_device": "Both Laptop & Phone",
+            "internet_access": "Home/Office Wi-Fi",
+            "national_id_status": "Has Physical ID",
+            "experience_level": "Tried Before (No Payout)",
+            "payout_methods": ["M-Pesa", "PayPal", "Crypto/Airtm"],
+        }
+        with patch.dict(app.config, {"TRAINING_WHATSAPP_GROUP_URL": ""}):
+            response = client.post(
+                "/training/register",
+                data=payload,
+                headers={
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json",
+                },
+            )
+
+        self.assertEqual(response.status_code, 201)
+        result = response.get_json()
+        self.assertTrue(result["ok"])
+        self.assertIn("Registration Confirmed", result["message"])
+        self.assertEqual(result["confirmation_label"], "Confirm on WhatsApp")
+        self.assertIn("wa.me/254711111222?text=", result["confirmation_url"])
+        with app.app_context():
+            student = db.session.get(TrainingStudent, result["student_id"])
+            self.assertIsNotNone(student)
+            self.assertEqual(student.full_name, "Amina Wanjiku")
+            self.assertEqual(student.whatsapp_phone, "254712345678")
+            self.assertEqual(student.work_gmail, "amina.work@gmail.com")
+            self.assertEqual(student.device_type, "Both Laptop & Phone")
+            self.assertEqual(student.payout_methods, "M-Pesa, PayPal, Crypto/Airtm")
+            self.assertEqual(student.status, "Registered")
+        response.close()
+
+    def test_training_registration_uses_configured_whatsapp_group(self):
+        client = app.test_client()
+        token, _ = self.csrf_token(client, "/training")
+        payload = {
+            "csrf_token": token,
+            "full_name": "Peter Maina",
+            "whatsapp_number": "254701234567",
+            "work_gmail": "peter.maina@gmail.com",
+            "primary_device": "Android Smartphone",
+            "internet_access": "Mobile Data Bundles",
+            "national_id_status": "Waiting Slip",
+            "experience_level": "Complete Beginner",
+        }
+        with patch.dict(
+            app.config,
+            {"TRAINING_WHATSAPP_GROUP_URL": "https://chat.whatsapp.com/cohortInvite"},
+        ):
+            response = client.post(
+                "/training/register",
+                data=payload,
+                headers={"X-Requested-With": "XMLHttpRequest"},
+            )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            response.get_json()["confirmation_url"],
+            "https://chat.whatsapp.com/cohortInvite",
+        )
+        self.assertEqual(
+            response.get_json()["confirmation_label"], "Join the WhatsApp Cohort Group"
+        )
+        response.close()
+
+    def test_admin_training_student_csv_export_requires_authenticated_admin(self):
+        with app.app_context():
+            student = TrainingStudent(
+                full_name="=Amina Wanjiku",
+                whatsapp_phone="254712345678",
+                work_gmail="amina.work@gmail.com",
+                device_type="Laptop",
+                internet_access="Home/Office Wi-Fi",
+                national_id_status="Has Physical ID",
+                experience_level="Complete Beginner",
+                payout_methods="M-Pesa",
+            )
+            db.session.add(student)
+            db.session.commit()
+
+        client = app.test_client()
+        self.assertEqual(client.get("/admin/training/export.csv").status_code, 302)
+        token, _ = self.csrf_token(client, "/admin")
+        login = client.post(
+            "/admin",
+            data={
+                "csrf_token": token,
+                "password": "PaybillTestAdminPassword2026!",
+            },
+        )
+        self.assertEqual(login.status_code, 302)
+        admin_page = client.get("/admin")
+        self.assertIn(b"Digital Training Students", admin_page.data)
+        self.assertIn(b"Export CSV", admin_page.data)
+
+        response = client.get("/admin/training/export.csv")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/csv", response.content_type)
+        self.assertIn(
+            b"Full name,WhatsApp phone,Work Gmail,Device,Internet access",
+            response.data,
+        )
+        self.assertIn(b"'=Amina Wanjiku,254712345678,amina.work@gmail.com", response.data)
+        self.assertIn(
+            'attachment; filename="kazipro-training-students.csv"',
+            response.headers["Content-Disposition"],
+        )
+        response.close()
+
     def test_training_page_uses_shared_registration_interactions(self):
         client = app.test_client()
         script = client.get("/static/app.js").get_data(as_text=True)
         self.assertIn('document.querySelectorAll("[data-training-tab]")', script)
-        self.assertIn('document.querySelectorAll("[data-training-form]")', script)
-        self.assertIn("Current Payout Methods:", script)
+        self.assertIn('form.matches("[data-training-form]")', script)
+        self.assertIn("training-registration-confirmed", script)
         self.assertIn('select.selectedOptions[0]?.hasAttribute("data-training-route")', script)
         self.assertIn('window.location.assign("/training")', script)
 
@@ -969,15 +1098,15 @@ class PaybillWorkflowTests(unittest.TestCase):
         self.assertEqual(pwa_landing.status_code, 200)
         self.assertIn(b"/manifest.json", pwa_landing.data)
         self.assertIn(b"/static/style.css?v=18", pwa_landing.data)
-        self.assertIn(b"/static/app.js?v=18", pwa_landing.data)
+        self.assertIn(b"/static/app.js?v=19", pwa_landing.data)
         pwa_landing.close()
         service_worker = client.get("/sw.js")
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v18", service_worker.data)
+        self.assertIn(b"kazipro-static-v19", service_worker.data)
         self.assertIn(b"/static/style.css?v=18", service_worker.data)
-        self.assertIn(b"/static/app.js?v=18", service_worker.data)
+        self.assertIn(b"/static/app.js?v=19", service_worker.data)
         static_start = service_worker.data.index(
             b'if (url.pathname.startsWith("/static/"))'
         )

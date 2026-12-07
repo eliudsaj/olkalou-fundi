@@ -188,7 +188,52 @@
     </div>
   </section>
 
-  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#customer-reviews">Customer reviews <span>{{ customer_reviews|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <div class="admin-tabs mt-8"><a href="#leads">Customer leads <span>{{ leads|length }}</span></a><a href="#fundis">Artisan profiles <span>{{ fundis|length }}</span></a><a href="#training-students">Training Students <span>{{ training_stats.total }}</span></a><a href="#customer-reviews">Customer reviews <span>{{ customer_reviews|length }}</span></a><a href="#sponsors">Sponsors <span>{{ sponsors|length }}</span></a></div>
+  <section id="training-students" class="admin-section mt-7 scroll-mt-5">
+    <div class="section-title-row">
+      <div>
+        <p class="section-kicker">DIGITAL MICRO-GIGS &amp; AI DATA TRAINING</p>
+        <h2 class="section-title">Digital Training Students</h2>
+      </div>
+      {% if not is_demo_admin and allow_admin_actions %}
+      <a class="button button-outline" href="{{ url_for('export_training_students_csv') }}">Export CSV</a>
+      {% endif %}
+    </div>
+    {% if is_demo_admin or not allow_admin_actions %}
+    <p class="field-hint mt-2">Contact details are hidden in read-only access.</p>
+    {% endif %}
+    <div class="admin-kpis training-student-kpis mt-4">
+      <article class="stat-card"><span>Total registered students</span><strong>{{ training_stats.total }}</strong><small>Student registrations</small></article>
+      <article class="stat-card"><span>Laptop-capable</span><strong>{{ training_stats.laptop_capable }}</strong><small>Includes students with both device types</small></article>
+      <article class="stat-card"><span>Phone-capable</span><strong>{{ training_stats.phone_capable }}</strong><small>Includes students with both device types</small></article>
+    </div>
+    <div class="table-wrap mt-4">
+      <table class="training-student-admin-table">
+        <thead><tr><th>Name</th><th>WhatsApp Phone</th><th>Work Gmail</th><th>Device</th><th>Experience</th><th>Payout Readiness</th><th>Date</th></tr></thead>
+        <tbody>
+        {% for student in training_students %}
+          <tr>
+            <td><strong>{{ student.full_name }}</strong><small><span class="status-pill status-approved">{{ student.status }}</span></small></td>
+            <td>
+              {% if is_demo_admin or not allow_admin_actions %}
+              {{ mask_phone(student.whatsapp_phone) }}
+              {% else %}
+              <a href="https://wa.me/{{ student.whatsapp_phone }}" target="_blank" rel="noopener">{{ student.whatsapp_phone }}</a>
+              {% endif %}
+            </td>
+            <td>{{ "Hidden in read-only mode" if (is_demo_admin or not allow_admin_actions) else student.work_gmail }}</td>
+            <td>{{ student.device_type }}<small>{{ student.internet_access }}</small></td>
+            <td>{{ student.experience_level }}<small>{{ student.national_id_status }}</small></td>
+            <td>{{ student.payout_methods or "Not specified" }}</td>
+            <td>{{ student.created_at.strftime("%d %b %Y") }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty-cell">No training students have registered yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
   <section id="customer-reviews" class="admin-section mt-7 scroll-mt-5">
     <div class="section-title-row">
       <div><p class="section-kicker">CUSTOMER FEEDBACK</p><h2 class="section-title">Customer Reviews Approval</h2></div>

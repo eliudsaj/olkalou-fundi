@@ -1037,6 +1037,40 @@ class CustomerReview(db.Model):
     )
 
 
+TRAINING_DEVICE_TYPES = (
+    "Laptop",
+    "Android Smartphone",
+    "iPhone",
+    "Both Laptop & Phone",
+)
+TRAINING_INTERNET_OPTIONS = (
+    "Home/Office Wi-Fi",
+    "Mobile Data Bundles",
+    "Cyber Cafe / Lab",
+)
+TRAINING_NATIONAL_ID_OPTIONS = ("Has Physical ID", "Waiting Slip", "Under 18")
+TRAINING_EXPERIENCE_OPTIONS = (
+    "Complete Beginner",
+    "Tried Before (No Payout)",
+    "Earned Before",
+)
+TRAINING_PAYOUT_OPTIONS = ("M-Pesa", "PayPal", "Payoneer", "Crypto/Airtm")
+
+
+class TrainingStudent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    full_name = db.Column(db.String(120), nullable=False)
+    whatsapp_phone = db.Column(db.String(12), nullable=False)
+    work_gmail = db.Column(db.String(254), nullable=False)
+    device_type = db.Column(db.String(40), nullable=False)
+    internet_access = db.Column(db.String(40), nullable=False)
+    national_id_status = db.Column(db.String(24), nullable=False)
+    experience_level = db.Column(db.String(32), nullable=False)
+    payout_methods = db.Column(db.String(80), nullable=False, default="")
+    status = db.Column(db.String(24), nullable=False, default="Registered")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
 class SponsorAd(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     business_name = db.Column(db.String(120), nullable=False)
@@ -1553,7 +1587,101 @@ def training():
         training_google_form_embed_url=app.config["TRAINING_GOOGLE_FORM_EMBED_URL"],
         training_whatsapp_group_url=app.config["TRAINING_WHATSAPP_GROUP_URL"],
         training_intasend_payment_url=app.config["TRAINING_INTASEND_PAYMENT_URL"],
+        training_device_types=TRAINING_DEVICE_TYPES,
+        training_internet_options=TRAINING_INTERNET_OPTIONS,
+        training_national_id_options=TRAINING_NATIONAL_ID_OPTIONS,
+        training_experience_options=TRAINING_EXPERIENCE_OPTIONS,
+        training_payout_options=TRAINING_PAYOUT_OPTIONS,
     )
+
+
+@app.post("/training/register")
+@limiter.limit("5 per minute")
+def training_register():
+    full_name = request.form.get("full_name", "").strip()
+    phone = format_kenyan_whatsapp_phone(
+        request.form.get("whatsapp_number", "").strip()
+    )
+    work_gmail = request.form.get("work_gmail", "").strip()
+    device_type = request.form.get("primary_device", "").strip()
+    internet_access = request.form.get("internet_access", "").strip()
+    national_id_status = request.form.get("national_id_status", "").strip()
+    experience_level = request.form.get("experience_level", "").strip()
+    payout_methods = request.form.getlist("payout_methods")
+
+    if not full_name or len(full_name) > 120:
+        return jsonify(ok=False, error="Enter your name (up to 120 characters)."), 400
+    if not phone:
+        return jsonify(
+            ok=False,
+            error="Enter a valid Kenyan WhatsApp number, such as 0712 345 678.",
+        ), 400
+    if (
+        len(work_gmail) > 254
+        or not re.fullmatch(r"[^@\s]+@gmail\.com", work_gmail, re.IGNORECASE)
+    ):
+        return jsonify(
+            ok=False,
+            error="Enter a valid Gmail address for your dedicated work account.",
+        ), 400
+    if device_type not in TRAINING_DEVICE_TYPES:
+        return jsonify(ok=False, error="Choose a valid primary device."), 400
+    if internet_access not in TRAINING_INTERNET_OPTIONS:
+        return jsonify(ok=False, error="Choose a valid internet access option."), 400
+    if national_id_status not in TRAINING_NATIONAL_ID_OPTIONS:
+        return jsonify(ok=False, error="Choose a valid National ID status."), 400
+    if experience_level not in TRAINING_EXPERIENCE_OPTIONS:
+        return jsonify(ok=False, error="Choose a valid experience level."), 400
+    if any(method not in TRAINING_PAYOUT_OPTIONS for method in payout_methods):
+        return jsonify(ok=False, error="Choose only valid payout methods."), 400
+
+    student = TrainingStudent(
+        full_name=full_name,
+        whatsapp_phone=phone,
+        work_gmail=work_gmail,
+        device_type=device_type,
+        internet_access=internet_access,
+        national_id_status=national_id_status,
+        experience_level=experience_level,
+        payout_methods=", ".join(dict.fromkeys(payout_methods)),
+    )
+    try:
+        db.session.add(student)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("Could not save digital training registration.")
+        return jsonify(
+            ok=False,
+            error="We could not save your registration right now. Please try again.",
+        ), 500
+
+    group_url = app.config["TRAINING_WHATSAPP_GROUP_URL"].strip()
+    group_parts = urlsplit(group_url)
+    if group_parts.scheme == "https" and group_parts.netloc:
+        confirmation_url = group_url
+        confirmation_label = "Join the WhatsApp Cohort Group"
+    else:
+        if group_url:
+            app.logger.warning(
+                "TRAINING_WHATSAPP_GROUP_URL must be an HTTPS URL; using support fallback."
+            )
+        confirmation_message = (
+            "Habari KaziPro, I have completed my Online Micro-Gigs & AI Data Training "
+            f"registration. My name is {student.full_name} (registration #{student.id})."
+        )
+        confirmation_url = build_whatsapp_url(
+            app.config["ADMIN_WHATSAPP_PHONE"], confirmation_message
+        )
+        confirmation_label = "Confirm on WhatsApp"
+
+    return jsonify(
+        ok=True,
+        student_id=student.id,
+        message="Registration Confirmed. Your training details have been saved.",
+        confirmation_url=confirmation_url,
+        confirmation_label=confirmation_label,
+    ), 201
 
 
 @app.get("/robots.txt")
@@ -3065,6 +3193,21 @@ def admin():
         .all()
     )
     fundis = Fundi.query.order_by(Fundi.created_at.desc()).all()
+    training_students = TrainingStudent.query.order_by(
+        TrainingStudent.created_at.desc()
+    ).all()
+    training_stats = {
+        "total": len(training_students),
+        "laptop_capable": sum(
+            student.device_type in {"Laptop", "Both Laptop & Phone"}
+            for student in training_students
+        ),
+        "phone_capable": sum(
+            student.device_type
+            in {"Android Smartphone", "iPhone", "Both Laptop & Phone"}
+            for student in training_students
+        ),
+    }
     can_send_whatsapp = bool(
         app.config["ALLOW_ADMIN_ACTIONS"] and not session.get("is_demo_admin")
     )
@@ -3197,6 +3340,8 @@ def admin():
         is_demo_admin=session.get("is_demo_admin", False),
         leads=leads,
         fundis=fundis,
+        training_students=training_students,
+        training_stats=training_stats,
         pending_paybill_payments=pending_paybill_payments,
         can_send_whatsapp=can_send_whatsapp,
         pro_whatsapp_by_lead=pro_whatsapp_by_lead,
@@ -3381,6 +3526,55 @@ def export_leads_csv():
         mimetype="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": 'attachment; filename="ol-kalou-leads.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.get("/admin/training/export.csv")
+@admin_login_required
+def export_training_students_csv():
+    if session.get("is_demo_admin") or not app.config["ALLOW_ADMIN_ACTIONS"]:
+        abort(403)
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "Full name",
+            "WhatsApp phone",
+            "Work Gmail",
+            "Device",
+            "Internet access",
+            "National ID status",
+            "Experience",
+            "Payout readiness",
+            "Status",
+            "Registered at",
+        ]
+    )
+    for student in TrainingStudent.query.order_by(
+        TrainingStudent.created_at.desc()
+    ).all():
+        writer.writerow(
+            [
+                csv_safe(student.full_name),
+                csv_safe(student.whatsapp_phone),
+                csv_safe(student.work_gmail),
+                csv_safe(student.device_type),
+                csv_safe(student.internet_access),
+                csv_safe(student.national_id_status),
+                csv_safe(student.experience_level),
+                csv_safe(student.payout_methods or "Not specified"),
+                csv_safe(student.status),
+                csv_safe(student.created_at.isoformat()),
+            ]
+        )
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="kazipro-training-students.csv"',
             "Cache-Control": "no-store",
         },
     )

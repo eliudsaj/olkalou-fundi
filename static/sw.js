@@ -1,9 +1,9 @@
-const CACHE_NAME = "kazipro-static-v18";
+const CACHE_NAME = "kazipro-static-v19";
 const OFFLINE_URL = "/static/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
   "/static/style.css?v=18",
-  "/static/app.js?v=18",
+  "/static/app.js?v=19",
   "/static/icons/app-icon-192.png",
 ];
 
