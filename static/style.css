@@ -108,6 +108,59 @@ a{color:inherit;text-decoration:none}
 html{scroll-behavior:smooth}
 [hidden]{display:none!important}
 .popup-close{display:grid;width:34px;height:34px;place-items:center;border:0;border-radius:50%;background:#eef4ef;color:#42574b;font-size:23px;line-height:1;cursor:pointer}
+
+.training-hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 86% 4%,rgba(161,220,186,.34),transparent 40%),linear-gradient(135deg,#f3f8f3 0%,#fbfcf8 58%,#e9f4ed 100%)}
+.training-hero-copy{max-width:900px;margin:0 auto}
+.training-eyebrow{display:flex;align-items:center;gap:9px;color:var(--green);font-size:10px;font-weight:900;letter-spacing:.14em}
+.training-eyebrow span{width:8px;height:8px;border-radius:50%;background:#20a36f;box-shadow:0 0 0 4px #d9eee2}
+.training-hero h1{max-width:850px;margin-top:18px;color:#16332a;font-size:clamp(2.2rem,6vw,4.35rem);font-weight:850;letter-spacing:-.065em;line-height:1.04}
+.training-hero-copy-text{max-width:760px;margin-top:17px;color:#66736f;font-size:clamp(14px,2vw,17px);line-height:1.7}
+.training-trust-list{display:flex;flex-wrap:wrap;gap:9px 18px;margin-top:23px;padding:0;list-style:none}
+.training-trust-list li{display:flex;align-items:center;gap:7px;color:#44584f;font-size:12px;font-weight:750}
+.training-trust-list li span{display:grid;width:21px;height:21px;place-items:center;border-radius:50%;background:#e2f2e7;color:#12704a;font-size:12px;font-weight:950}
+.training-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:19px}
+.training-section-heading .page-title{max-width:730px}
+.training-day-badge,.training-secure-label{flex:none;border:1px solid #d5e8d9;border-radius:999px;background:#eff8f0;padding:8px 11px;color:#176e49;font-size:10px;font-weight:850;white-space:nowrap}
+.training-registration-card{overflow:hidden;border:1px solid #e3ebe4;border-radius:21px;background:#fff;box-shadow:0 15px 44px #1834270c}
+.training-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #e5ebe6;background:#f8faf8;padding:8px}
+.training-tab{min-height:44px;border:0;border-radius:11px;background:transparent;color:#6b7972;font-size:12px;font-weight:850;cursor:pointer}
+.training-tab.is-active{background:#fff;color:#0d6b4c;box-shadow:0 2px 9px #18342712}
+.training-tab:focus-visible{outline:3px solid #16835755;outline-offset:2px}
+.training-tab-panel{min-width:0;padding:clamp(15px,3vw,24px)}
+.training-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}
+.training-panel-heading h3{color:#203b30;font-size:17px;font-weight:850;letter-spacing:-.035em}
+.training-panel-heading p{max-width:650px;margin-top:5px;color:#718078;font-size:11px;line-height:1.6}
+.training-embed-frame{width:100%;height:1150px;overflow:hidden;border:1px solid #e1e9e2;border-radius:13px;background:#f8faf8}
+.training-embed-frame iframe{display:block;width:100%;max-width:100%;height:1150px;border:0}
+.training-embed-note,.training-form-note{margin-top:10px;color:#77857d;font-size:10px;line-height:1.55}
+.training-form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.training-form .field-label{min-width:0}
+.training-form input,.training-form select{min-height:46px}
+.training-payout-options{display:flex;flex-wrap:wrap;gap:10px 18px;min-width:0;border:1px solid #e5ebe6;border-radius:13px;padding:12px}
+.training-payout-options legend{padding:0 5px;color:#34443e;font-size:12px;font-weight:800}
+.training-payout-options legend span{color:#84918a;font-size:10px;font-weight:500}
+.training-payout-options label{display:flex;align-items:center;gap:7px;color:#46574f;font-size:11px;font-weight:700}
+.training-payout-options input{width:16px;height:16px;margin:0;accent-color:#14764e}
+.training-form-note{grid-column:1/-1;margin:0}
+.training-submit{grid-column:1/-1;min-height:48px;white-space:normal}
+.training-form-status{grid-column:1/-1;min-height:15px;color:#176e49;font-size:10px;line-height:1.5}
+.training-next-steps{border:1px solid #e1eae2;border-radius:21px;background:linear-gradient(145deg,#fff 0%,#f6faf6 100%);padding:clamp(17px,4vw,27px)}
+.training-next-steps .training-section-heading{margin-bottom:15px}
+.training-next-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+.training-action-card{display:flex;min-width:0;flex-direction:column;align-items:flex-start;border:1px solid #e3ebe4;border-radius:16px;background:#fff;padding:18px}
+.training-action-icon{display:grid;min-width:39px;height:39px;place-items:center;border-radius:12px;background:#e8f5ec;padding:0 8px;color:#117147;font-size:12px;font-weight:950}
+.training-action-card h3{margin-top:13px;color:#203b30;font-size:16px;font-weight:850;letter-spacing:-.035em}
+.training-action-card h3 span{color:#84918a;font-size:10px;font-weight:700}
+.training-action-card p{margin-top:7px;color:#718078;font-size:11px;line-height:1.65}
+.training-action-card p strong{color:#176e49}
+.training-action-card .button{width:100%;min-height:45px;margin-top:15px;white-space:normal;text-align:center}
+.training-whatsapp-button{background:#168248;color:#fff}
+.training-whatsapp-button:hover{background:#0d6c3a}
+.training-action-hint{margin-top:9px;color:#85928b;font-size:10px;line-height:1.5}
+
+@media(min-width:640px){.training-hero .mx-auto{padding-top:56px;padding-bottom:58px}.training-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.training-payout-options,.training-form-note,.training-submit,.training-form-status{grid-column:1/-1}.training-next-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.training-section-heading{align-items:flex-start;flex-direction:column}.training-day-badge{align-self:flex-start}.training-tabs{position:sticky;top:0;z-index:1}.training-panel-heading{flex-direction:column}.training-embed-frame,.training-embed-frame iframe{height:1150px}.training-trust-list{gap:9px}.training-trust-list li{font-size:11px}.training-next-steps{padding:15px}.training-action-card{padding:15px}}
+@media(max-width:640px){.site-header nav{flex-wrap:wrap;row-gap:10px}.site-header nav>.site-nav-links{order:3;flex:0 0 100%;max-width:100%;overflow:visible;flex-wrap:wrap;gap:4px 13px;padding:2px 0 5px;white-space:normal}.site-header nav>.site-nav-links .nav-link,.site-header nav>.site-nav-links .nav-admin{flex:none;font-size:10px;line-height:1.5}}
 .poster-layout-toggle{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.poster-layout-toggle .button{min-height:42px;white-space:normal;text-align:center}.poster-layout-toggle [aria-pressed="true"]{border-color:#08734d;background:#eaf5ed;color:#075c40}
 .poster-tool[data-poster-layout="wall"] [data-poster-layout-panel="stickers"],.poster-tool[data-poster-layout="stickers"] [data-poster-layout-panel="wall"]{display:none!important}.poster-tool[data-poster-layout="stickers"] [data-poster-layout-panel="stickers"]{display:grid}
 .poster-sticker-sheet{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.poster-sticker{display:flex;min-height:430px;flex-direction:column;align-items:center;justify-content:space-between;gap:14px;border:2px dashed #08734d;border-radius:14px;background:#fff;padding:18px;text-align:center;color:#142a21;box-shadow:0 8px 26px #18342712}.poster-sticker-brand{display:flex;align-items:center;gap:9px}.poster-sticker-brand .poster-brand-mark{width:36px;height:36px;border-radius:11px;font-size:13px}.poster-sticker-brand strong{color:#123d2c;font-size:19px;font-weight:950;letter-spacing:-.05em}.poster-sticker h2{color:#10251c;font-size:clamp(17px,3vw,26px);font-weight:950;letter-spacing:-.045em;line-height:1.04}.poster-sticker-trades{color:#35493e;font-size:11px;font-weight:850;line-height:1.55}.poster-sticker-scan{display:grid;width:100%;grid-template-columns:minmax(0,1fr);justify-items:center;gap:9px;border-radius:12px;background:#f3f8f3;padding:11px}.sticker-qr{display:grid;width:min(100%,140px);aspect-ratio:1;place-items:center;border:1px solid #e0e9e1;background:#fff;padding:5px}.sticker-qr svg{display:block;width:100%;height:auto}.poster-sticker-scan strong{color:#065f46;font-size:11px;font-weight:900;line-height:1.45;overflow-wrap:anywhere}.poster-sticker footer{width:100%;border-top:1px solid #dfe9e1;padding-top:10px;color:#21392c;font-size:11px;font-weight:900}.poster-sticker footer a{color:#065f46;font-size:15px;white-space:nowrap}

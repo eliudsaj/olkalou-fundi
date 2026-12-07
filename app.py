@@ -659,6 +659,10 @@ SEO_PAGE_META = {
         "Track Your Artisan Request in Ol Kalou & Nyandarua | KaziPro",
         "Track your artisan request in Ol Kalou & Nyandarua. Enter your phone and code to see when a verified local specialist accepts or completes the job.",
     ),
+    "training": (
+        "KaziPro Digital Micro-Gigs Training | Ol Kalou & Nyandarua",
+        "Join KaziPro's beginner-friendly online micro-gigs and AI data training onboarding in Ol Kalou and Nyandarua. Learn practical tasks, platform verification and payout options.",
+    ),
     "promo": (
         "KaziPro | Ol Kalou & Nyandarua Certified VTC & Site-Trained Artisans",
         "Share KaziPro's certified VTC and site-trained artisans across Ol Kalou and Nyandarua with local captions, printable flyer and narrated promo video.",
@@ -855,7 +859,11 @@ MARKETING_SOURCE_LABELS = {
     "instagram": "Instagram",
     "other": "Other",
 }
-MARKETING_INTERESTS = ("Need an Artisan", "Register as a VTC Artisan")
+MARKETING_INTERESTS = (
+    "Need an Artisan",
+    "Register as a VTC Artisan",
+    "Join Online Micro-Gigs Training",
+)
 SPONSOR_PLACEMENTS = {
     "home_middle": "Homepage · below services",
     "directory_top": "Artisan directory · top",
@@ -1529,6 +1537,11 @@ def privacy():
     return render_template("privacy.html")
 
 
+@app.get("/training")
+def training():
+    return render_template("training.html")
+
+
 @app.get("/robots.txt")
 def robots_txt():
     site_url = app.config["PUBLIC_SITE_URL"].rstrip("/")
@@ -1548,6 +1561,7 @@ def sitemap_xml():
         "/",
         "/directory",
         "/track",
+        "/training",
         "/promo",
         "/poster",
         "/privacy",

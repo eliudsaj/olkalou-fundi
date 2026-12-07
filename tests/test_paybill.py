@@ -55,6 +55,62 @@ app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 
 
 class PaybillWorkflowTests(unittest.TestCase):
+    def test_training_onboarding_page_has_metadata_registration_and_next_steps(self):
+        client = app.test_client()
+        response = client.get("/training")
+        self.assertEqual(response.status_code, 200)
+        page = response.data
+        title = b"KaziPro Digital Micro-Gigs Training | Ol Kalou &amp; Nyandarua"
+        self.assertIn(b"<title>" + title + b"</title>", page)
+        self.assertIn(b'property="og:title" content="' + title + b'"', page)
+        self.assertIn(
+            b'property="og:url" content="https://kazipro.elysee.co.ke/training"',
+            page,
+        )
+        self.assertIn(b"OL KALOU &amp; NYANDARUA DIGITAL SKILLS", page)
+        self.assertIn(
+            "Online Micro-Gigs &amp; AI Data Training — Student Onboarding".encode(),
+            page,
+        )
+        self.assertIn(b"Beginner-friendly (Phone &amp; Laptop)", page)
+        self.assertIn(b"Verified global platforms", page)
+        self.assertIn(b"Live practical tasks", page)
+        self.assertIn(b'href="/training"', page)
+        self.assertIn(b'src="https://google.com"', page)
+        self.assertIn(b'width="100%"', page)
+        self.assertIn(b'height="1150"', page)
+        for field in (
+            b'name="full_name"',
+            b'name="whatsapp_number"',
+            b'name="work_gmail"',
+            b'name="primary_device"',
+            b'name="internet_access"',
+            b'name="national_id_status"',
+            b'name="experience_level"',
+            b'name="payout_methods"',
+        ):
+            self.assertIn(field, page)
+        self.assertIn(b"https://whatsapp.com", page)
+        self.assertIn(b"https://intasend.com", page)
+        self.assertIn(b"id=\"support-chat-widget\"", page)
+        response.close()
+
+    def test_training_page_uses_shared_registration_interactions(self):
+        client = app.test_client()
+        script = client.get("/static/app.js").get_data(as_text=True)
+        self.assertIn('document.querySelectorAll("[data-training-tab]")', script)
+        self.assertIn('document.querySelectorAll("[data-training-form]")', script)
+        self.assertIn("Current Payout Methods:", script)
+        self.assertIn('select.selectedOptions[0]?.hasAttribute("data-training-route")', script)
+        self.assertIn('window.location.assign("/training")', script)
+
+        homepage = client.get("/")
+        self.assertIn(b"Join Online Micro-Gigs Training", homepage.data)
+        self.assertIn(b'href="/training">Explore Online Micro-Gigs', homepage.data)
+        self.assertIn(b'Digital Training</a>', homepage.data)
+        self.assertIn(b'data-support-message="Hello KaziPro, I want to join the Online Micro-Gigs &amp; AI Data Training cohort. https://kazipro.elysee.co.ke/training"', homepage.data)
+        self.assertIn(b'<a href="/training">Digital Training</a>', homepage.data)
+
     def test_customer_express_booking_page_and_alias_create_leads(self):
         client = app.test_client()
         token, page = self.csrf_token(client, "/get-help")
@@ -862,16 +918,16 @@ class PaybillWorkflowTests(unittest.TestCase):
         pwa_landing = client.get("/?source=pwa")
         self.assertEqual(pwa_landing.status_code, 200)
         self.assertIn(b"/manifest.json", pwa_landing.data)
-        self.assertIn(b"/static/style.css?v=17", pwa_landing.data)
-        self.assertIn(b"/static/app.js?v=17", pwa_landing.data)
+        self.assertIn(b"/static/style.css?v=18", pwa_landing.data)
+        self.assertIn(b"/static/app.js?v=18", pwa_landing.data)
         pwa_landing.close()
         service_worker = client.get("/sw.js")
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         self.assertIn(b"notificationclick", service_worker.data)
-        self.assertIn(b"kazipro-static-v17", service_worker.data)
-        self.assertIn(b"/static/style.css?v=17", service_worker.data)
-        self.assertIn(b"/static/app.js?v=17", service_worker.data)
+        self.assertIn(b"kazipro-static-v18", service_worker.data)
+        self.assertIn(b"/static/style.css?v=18", service_worker.data)
+        self.assertIn(b"/static/app.js?v=18", service_worker.data)
         static_start = service_worker.data.index(
             b'if (url.pathname.startsWith("/static/"))'
         )
@@ -1027,7 +1083,7 @@ class PaybillWorkflowTests(unittest.TestCase):
 
     def test_only_install_and_support_popups_are_active(self):
         client = app.test_client()
-        for path in ("/", "/admin", "/fundis", "/directory", "/promo"):
+        for path in ("/", "/admin", "/fundis", "/directory", "/promo", "/training"):
             page = client.get(path)
             self.assertEqual(page.status_code, 200, path)
             self.assertIn(b'id="install-prompt-card"', page.data, path)
@@ -1037,6 +1093,8 @@ class PaybillWorkflowTests(unittest.TestCase):
             self.assertNotIn(b" hidden", nav_button.group(0), path)
             self.assertIn(b"Tap Share (", page.data, path)
             self.assertIn(b'id="support-chat-widget"', page.data, path)
+            self.assertIn(b'Digital Training</a>', page.data, path)
+            self.assertIn(b'Join Online Micro-Gigs Training', page.data, path)
             self.assertNotIn(b"exit-reminder", page.data, path)
             self.assertNotIn(b"Leaving So Soon", page.data, path)
             self.assertNotIn(b"welcome-back-bar", page.data, path)
@@ -2523,7 +2581,7 @@ class PaybillWorkflowTests(unittest.TestCase):
             response.data,
         )
         self.assertIn(b"Print / Save as PDF", response.data)
-        self.assertIn(b'<script src="/static/poster-qr.js?v=17" defer></script>', response.data)
+        self.assertIn(b'<script src="/static/poster-qr.js?v=18" defer></script>', response.data)
         for trade in (
             "Building &amp; Construction Technology",
             "Plumbing &amp; Pipe Fitting",

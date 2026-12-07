@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% set training_title = "KaziPro Digital Micro-Gigs Training | Ol Kalou & Nyandarua" %}
+{% set training_description = "Learn legitimate online micro-tasks, data labeling and AI training gigs with practical guidance on PayPal, Payoneer and M-Pesa payouts. Student onboarding for Ol Kalou & Nyandarua." %}
+{% block title %}{{ training_title }}{% endblock %}
+{% block meta_description %}{{ training_description }}{% endblock %}
+{% block og_title %}{{ training_title }}{% endblock %}
+{% block og_description %}{{ training_description }}{% endblock %}
+{% block content %}
+<section class="training-hero">
+  <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+    <div class="training-hero-copy">
+      <p class="training-eyebrow"><span aria-hidden="true"></span> OL KALOU &amp; NYANDARUA DIGITAL SKILLS</p>
+      <h1>Online Micro-Gigs &amp; AI Data Training — Student Onboarding</h1>
+      <p class="training-hero-copy-text">Learn how to find, verify, and complete legitimate online micro-tasks, data labeling, and AI training gigs—with hands-on guidance on PayPal, Payoneer, and M-Pesa payouts.</p>
+      <ul class="training-trust-list" aria-label="Program highlights">
+        <li><span aria-hidden="true">✓</span> Beginner-friendly (Phone &amp; Laptop)</li>
+        <li><span aria-hidden="true">✓</span> Verified global platforms</li>
+        <li><span aria-hidden="true">✓</span> Live practical tasks</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12" aria-labelledby="student-registration-title">
+  <div class="training-section-heading">
+    <div>
+      <p class="section-kicker">DAY 1 · STUDENT ONBOARDING</p>
+      <h2 class="page-title mt-2" id="student-registration-title">Register for practical digital skills training</h2>
+      <p class="muted mt-2">Choose a registration option. Use a dedicated work Gmail and the WhatsApp number you check regularly.</p>
+    </div>
+    <span class="training-day-badge">Student registration</span>
+  </div>
+
+  <div class="training-registration-card">
+    <div class="training-tabs" role="tablist" aria-label="Registration options">
+      <button class="training-tab is-active" id="online-form-tab" type="button" role="tab" aria-selected="true" aria-controls="online-form-panel" data-training-tab="online">Online Form</button>
+      <button class="training-tab" id="quick-details-tab" type="button" role="tab" aria-selected="false" aria-controls="quick-details-panel" data-training-tab="quick">Quick Details</button>
+    </div>
+
+    <section class="training-tab-panel" id="online-form-panel" role="tabpanel" aria-labelledby="online-form-tab" data-training-panel="online">
+      <div class="training-panel-heading">
+        <div>
+          <h3>Day 1 student registration form</h3>
+          <p>Complete the online intake form. If it does not load, switch to Quick Details and continue on WhatsApp.</p>
+        </div>
+        <span class="training-secure-label">Official form</span>
+      </div>
+      <div class="training-embed-frame">
+        <iframe
+          title="KaziPro Day 1 Student Registration Google Form"
+          src="https://google.com"
+          loading="lazy"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allow="clipboard-write"
+          width="100%"
+          height="1150"
+          frameborder="0">Loading registration form…</iframe>
+      </div>
+      <p class="training-embed-note">Form not loading? The Google Form embed URL can be updated here; use Quick Details to register with the training team in the meantime.</p>
+    </section>
+
+    <section class="training-tab-panel" id="quick-details-panel" role="tabpanel" aria-labelledby="quick-details-tab" data-training-panel="quick" hidden>
+      <div class="training-panel-heading">
+        <div>
+          <h3>Quick registration via WhatsApp</h3>
+          <p>Fill in the details below, then review and send the prepared message to the KaziPro training team.</p>
+        </div>
+        <span class="training-secure-label">WhatsApp follow-up</span>
+      </div>
+      <form class="training-form" action="https://wa.me/254729576473" method="get" target="_blank" rel="noopener noreferrer" data-training-form>
+        <input type="hidden" name="text" value="Hello KaziPro training team. I would like to register for the Online Micro-Gigs &amp; AI Data Training cohort.">
+        <label class="field-label">Full Name
+          <input name="full_name" type="text" autocomplete="name" maxlength="120" placeholder="Your full name" required>
+        </label>
+        <label class="field-label">WhatsApp Number
+          <input name="whatsapp_number" type="tel" inputmode="tel" autocomplete="tel" placeholder="0712 345 678" pattern="(?:\+?254|0)(?:7|1)[0-9]{8}" required>
+        </label>
+        <label class="field-label">Dedicated Work Gmail
+          <input name="work_gmail" type="email" autocomplete="email" placeholder="you@gmail.com" required>
+        </label>
+        <label class="field-label">Primary Device
+          <select name="primary_device" required>
+            <option value="">Choose your main device</option>
+            <option>Laptop</option>
+            <option>Android Phone</option>
+            <option>iPhone</option>
+            <option>Both</option>
+          </select>
+        </label>
+        <label class="field-label">Internet Access
+          <select name="internet_access" required>
+            <option value="">Choose your internet access</option>
+            <option>Wi-Fi</option>
+            <option>Mobile Data</option>
+            <option>Cyber</option>
+          </select>
+        </label>
+        <label class="field-label">National ID Status
+          <select name="national_id_status" required>
+            <option value="">Choose your current status</option>
+            <option>Yes</option>
+            <option>Waiting Slip</option>
+            <option>Under 18</option>
+          </select>
+        </label>
+        <label class="field-label">Experience Level
+          <select name="experience_level" required>
+            <option value="">Choose your experience level</option>
+            <option>Complete beginner</option>
+            <option>Some online task experience</option>
+            <option>Experienced with online gigs</option>
+          </select>
+        </label>
+        <fieldset class="training-payout-options">
+          <legend>Current Payout Methods <span>(select all that apply)</span></legend>
+          <label><input type="checkbox" name="payout_methods" value="M-Pesa"> M-Pesa</label>
+          <label><input type="checkbox" name="payout_methods" value="PayPal"> PayPal</label>
+          <label><input type="checkbox" name="payout_methods" value="Payoneer"> Payoneer</label>
+        </fieldset>
+        <p class="training-form-note">Never send your passwords, PIN, or full bank/card details in a registration message.</p>
+        <button class="button button-primary training-submit" type="submit">Continue registration on WhatsApp <span aria-hidden="true">→</span></button>
+        <p class="training-form-status" data-training-form-status aria-live="polite"></p>
+      </form>
+    </section>
+  </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 pb-12 sm:px-6 sm:pb-16" aria-labelledby="training-next-steps-title">
+  <div class="training-next-steps">
+    <div class="training-section-heading">
+      <div>
+        <p class="section-kicker">AFTER YOU REGISTER</p>
+        <h2 class="page-title mt-2" id="training-next-steps-title">Next Steps After Submitting</h2>
+        <p class="muted mt-2">Keep your onboarding moving with these optional follow-up steps.</p>
+      </div>
+    </div>
+    <div class="training-next-grid">
+      <article class="training-action-card">
+        <span class="training-action-icon" aria-hidden="true">✉</span>
+        <h3>Join Training WhatsApp Group</h3>
+        <p>Join the cohort group for schedules, practical task instructions, and support. Once inside, reply <strong>DONE</strong> so the team can confirm you joined.</p>
+        <a class="button training-whatsapp-button" href="https://whatsapp.com" target="_blank" rel="noopener noreferrer">Join the WhatsApp Group <span aria-hidden="true">→</span></a>
+        <span class="training-action-hint">Remember to reply “DONE” in the group.</span>
+      </article>
+      <article class="training-action-card training-payment-card">
+        <span class="training-action-icon" aria-hidden="true">KES</span>
+        <h3>Complete Cohort Commitment Fee <span>(Optional)</span></h3>
+        <p>If your cohort has a registration fee, use the secure IntaSend payment page. This step is optional unless your cohort instructions say otherwise.</p>
+        <a class="button button-primary training-payment-button" href="https://intasend.com" target="_blank" rel="noopener noreferrer">Pay via M-Pesa / IntaSend <span aria-hidden="true">→</span></a>
+        <span class="training-action-hint">Only pay the amount communicated by your cohort lead.</span>
+      </article>
+    </div>
+  </div>
+</section>
+{% endblock %}

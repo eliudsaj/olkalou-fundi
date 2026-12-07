@@ -17,8 +17,8 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_KE">
   <meta property="og:site_name" content="KaziPro">
-  <meta property="og:title" content="{{ seo_meta.title }}">
-  <meta property="og:description" content="{{ seo_meta.description }}">
+  <meta property="og:title" content="{% block og_title %}{{ seo_meta.title }}{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}{{ seo_meta.description }}{% endblock %}">
   <meta property="og:image" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta property="og:image:secure_url" content="https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&amp;q=70&amp;fm=webp">
   <meta property="og:image:type" content="image/webp">
@@ -41,7 +41,7 @@
   {% if custom_ad_script %}{{ custom_ad_script|safe }}{% endif %}
   <title>{% block title %}{{ seo_meta.title }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='17') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='18') }}">
 </head>
 <body class="min-h-screen bg-stone-50 text-slate-900 antialiased" data-admin-whatsapp-phone="{{ admin_whatsapp_phone }}">
   <div id="smart-alert-toast-region" class="smart-alert-toast-region" aria-live="polite" aria-relevant="additions"></div>
@@ -55,6 +55,7 @@
         <a class="nav-link" href="{{ url_for('directory') }}">Browse Artisans</a>
         <a class="nav-link" href="{{ url_for('track') }}">Track Job</a>
         <a class="nav-link" href="{{ url_for('fundis') }}">For Artisans</a>
+        <a class="nav-link" href="{{ url_for('training') }}">Digital Training</a>
         <a class="nav-admin" href="{{ url_for('admin') }}">Admin</a>
       </div>
       <button id="nav-install-btn" class="nav-install-button" type="button" aria-label="Install KaziPro App">
@@ -95,6 +96,7 @@
         <a href="{{ url_for('home') }}">Browse local services</a>
         <a href="{{ url_for('directory') }}">Browse Artisans</a>
         <a href="{{ url_for('track') }}">Track Job</a>
+        <a href="{{ url_for('training') }}">Digital Training</a>
         <a href="{{ url_for('promo') }}">Share &amp; Promote</a>
         <a href="{{ url_for('qr_poster') }}">Print QR Poster</a>
         <a href="{{ url_for('privacy') }}">Privacy Policy</a>
@@ -131,6 +133,7 @@
         <button type="button" data-support-message="Hello KaziPro, I need an artisan in Ol Kalou or Nyandarua.">I need an Artisan</button>
         <button type="button" data-support-message="Hello KaziPro, I’m a VTC or site-trained artisan registering on KaziPro.">I'm a VTC / Site Artisan registering</button>
         <button type="button" data-support-message="Hello KaziPro, I’d like to advertise my Ol Kalou shop.">Advertise my Ol Kalou Shop</button>
+        <button type="button" data-support-message="Hello KaziPro, I want to join the Online Micro-Gigs &amp; AI Data Training cohort. https://kazipro.elysee.co.ke/training">Join Online Micro-Gigs Training</button>
       </div>
       <label class="support-custom-label" for="support-custom-message">Custom message</label>
       <textarea id="support-custom-message" rows="2" maxlength="500" placeholder="How can we help?"></textarea>
@@ -144,6 +147,6 @@
   {% if request.endpoint == "home" %}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   {% endif %}
-  <script src="{{ url_for('static', filename='app.js', v='17') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v='18') }}" defer></script>
 </body>
 </html>

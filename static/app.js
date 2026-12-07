@@ -996,6 +996,14 @@
     return toast;
   }
 
+  document.querySelectorAll('select[name="interest"]').forEach((select) => {
+    select.addEventListener("change", () => {
+      if (select.selectedOptions[0]?.hasAttribute("data-training-route")) {
+        window.location.assign("/training");
+      }
+    });
+  });
+
   document.querySelectorAll("form[data-ajax-form]").forEach((form) => {
     let validationToastShown = false;
     form.addEventListener("invalid", (event) => {
@@ -1184,6 +1192,46 @@
         feedback.textContent = "Caption copied. Paste it into your post or group.";
       } catch (error) {
         feedback.textContent = "Copy is unavailable here. Select the caption above to copy it.";
+      }
+    });
+  });
+
+  const trainingTabs = document.querySelectorAll("[data-training-tab]");
+  trainingTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const selectedTab = tab.dataset.trainingTab;
+      trainingTabs.forEach((item) => {
+        const selected = item === tab;
+        item.classList.toggle("is-active", selected);
+        item.setAttribute("aria-selected", String(selected));
+      });
+      document.querySelectorAll("[data-training-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.trainingPanel !== selectedTab;
+      });
+    });
+  });
+
+  document.querySelectorAll("[data-training-form]").forEach((form) => {
+    form.addEventListener("submit", () => {
+      const values = new FormData(form);
+      const payoutMethods = values.getAll("payout_methods");
+      const registrationMessage = [
+        "Hello KaziPro training team. I would like to register for the Online Micro-Gigs & AI Data Training cohort.",
+        `Full Name: ${values.get("full_name")}`,
+        `WhatsApp Number: ${values.get("whatsapp_number")}`,
+        `Dedicated Work Gmail: ${values.get("work_gmail")}`,
+        `Primary Device: ${values.get("primary_device")}`,
+        `Internet Access: ${values.get("internet_access")}`,
+        `National ID Status: ${values.get("national_id_status")}`,
+        `Experience Level: ${values.get("experience_level")}`,
+        `Current Payout Methods: ${payoutMethods.length ? payoutMethods.join(", ") : "None yet"}`,
+      ].join("\n");
+      const messageInput = form.querySelector('input[name="text"]');
+      if (messageInput) messageInput.value = registrationMessage;
+      const status = form.querySelector("[data-training-form-status]");
+      if (status) {
+        status.textContent =
+          "WhatsApp is opening with your details. Review your message and press Send to complete registration.";
       }
     });
   });
